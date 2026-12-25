@@ -1,0 +1,150 @@
+{
+  "schemaVersion": 1,
+  "id": "local.pi-bot",
+  "name": "PI Bot Team",
+  "version": "0.2.0",
+  "description": "Give the lead agent a team of persistent specialist bots: each bot keeps its own session, receives tasks through tools, and can be watched from a team panel.",
+  "main": "main.js",
+  "engines": {
+    "piDesktop": ">=0.1.0"
+  },
+  "permissions": [
+    "agent.tool.register",
+    "desktop.control",
+    "ui.view"
+  ],
+  "activationEvents": [
+    "onStartup"
+  ],
+  "contributes": {
+    "skills": [
+      "./skills/pi-bot.md"
+    ],
+    "agentTools": [
+      {
+        "name": "bot_create",
+        "description": "Create a persistent specialist bot in this lead session's team. The bot runs in its own durable session, keeps a persona, and can be given an optional first task right away. The bot inherits this session's permission mode, including Auto.",
+        "risk": "medium",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "name": { "type": "string", "minLength": 1, "maxLength": 48, "description": "Short unique name within this team, for example \"Researcher\"." },
+            "role": { "type": "string", "minLength": 1, "maxLength": 80, "description": "One-line role, for example \"Researches libraries and summarizes trade-offs\"." },
+            "persona": { "type": "string", "maxLength": 4000, "description": "Optional working style and standing instructions for this bot." },
+            "initialTask": { "type": "string", "maxLength": 32000, "description": "Optional first task dispatched to the bot right after creation." },
+            "modelKey": { "type": "string", "maxLength": 200, "description": "Optional model key (provider/model). The model must be enabled for AI delegation; omit to inherit." },
+            "thinkingLevel": { "type": "string", "enum": ["off", "minimal", "low", "medium", "high", "xhigh", "max"], "description": "Optional thinking level for the bot's model." }
+          },
+          "required": ["name", "role"]
+        }
+      },
+      {
+        "name": "bot_list",
+        "description": "List the bots in this lead session's team together with their live session status.",
+        "risk": "low",
+        "schema": {
+          "type": "object",
+          "properties": {}
+        }
+      },
+      {
+        "name": "bot_send",
+        "description": "Send a task or follow-up message to one of this team's bots. Tasks notify you on completion by default.",
+        "risk": "medium",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "bot": { "type": "string", "minLength": 1, "description": "Bot name (case-insensitive) or bot id." },
+            "message": { "type": "string", "minLength": 1, "maxLength": 32000, "description": "Task or message content." },
+            "kind": { "type": "string", "enum": ["task", "message"], "description": "task (default) or plain message." },
+            "notifyOnCompletion": { "type": "boolean", "description": "Whether you are notified when this dispatch finishes. Defaults to true for tasks and false for messages." },
+            "delivery": { "type": "string", "enum": ["queue", "immediate"], "description": "queue (default) or immediate delivery." },
+            "idempotencyKey": { "type": "string", "maxLength": 200, "description": "Optional deduplication key for retries." }
+          },
+          "required": ["bot", "message"]
+        }
+      },
+      {
+        "name": "bot_status",
+        "description": "Read the live status of one of this team's bots: whether it is idle, running a turn, waiting for permission, and what it is doing.",
+        "risk": "low",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "bot": { "type": "string", "minLength": 1, "description": "Bot name (case-insensitive) or bot id." }
+          },
+          "required": ["bot"]
+        }
+      },
+      {
+        "name": "bot_result",
+        "description": "Read the result of a dispatched message or turn from one of this team's bots.",
+        "risk": "low",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "bot": { "type": "string", "minLength": 1, "description": "Bot name (case-insensitive) or bot id." },
+            "messageId": { "type": "string", "minLength": 1, "description": "Optional message id returned by bot_create or bot_send." },
+            "turnId": { "type": "string", "minLength": 1, "description": "Optional turn id." }
+          },
+          "required": ["bot"]
+        }
+      },
+      {
+        "name": "bot_cancel",
+        "description": "Ask one of this team's bots to cancel its running task or a specific message. The bot session is kept.",
+        "risk": "medium",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "bot": { "type": "string", "minLength": 1, "description": "Bot name (case-insensitive) or bot id." },
+            "messageId": { "type": "string", "minLength": 1, "description": "Optional message id to cancel instead of the running task." }
+          },
+          "required": ["bot"]
+        }
+      },
+      {
+        "name": "bot_update",
+        "description": "Update a bot's name, role, or persona in this team. Metadata only: it does not message the bot and does not change its session, model, or permissions. Renames the bot session title unless syncSessionTitle is false.",
+        "risk": "medium",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "bot": { "type": "string", "minLength": 1, "description": "Bot name (case-insensitive) or bot id." },
+            "name": { "type": "string", "minLength": 1, "maxLength": 48, "description": "New short unique name within this team." },
+            "role": { "type": "string", "minLength": 1, "maxLength": 80, "description": "New one-line role." },
+            "persona": { "type": "string", "maxLength": 4000, "description": "New working style and standing instructions; an empty string clears the persona." },
+            "syncSessionTitle": { "type": "boolean", "description": "Rename the bot session title to the new name and role. Defaults to true." }
+          },
+          "required": ["bot"]
+        }
+      },
+      {
+        "name": "bot_remove",
+        "description": "Remove a bot from this team. By default the bot's session is kept. With deleteSession: true the session is permanently deleted after the user's confirmation dialog; a running bot is refused (call bot_cancel first).",
+        "risk": "high",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "bot": { "type": "string", "minLength": 1, "description": "Bot name (case-insensitive) or bot id." },
+            "deleteSession": { "type": "boolean", "description": "Also permanently delete the bot's session (asks the user to confirm). Defaults to false." }
+          },
+          "required": ["bot"]
+        }
+      }
+    ],
+    "views": [
+      {
+        "id": "team",
+        "title": {
+          "en": "Bot team",
+          "zh-CN": "Bot 团队"
+        },
+        "icon": "bot",
+        "entry": "views/team.html",
+        "placement": "sidebar",
+        "scope": "session"
+      }
+    ]
+  }
+}
