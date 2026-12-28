@@ -103,7 +103,9 @@ your local plugin sources.
   message). `bot_update` changes reach the bot from its next context
   window.
 - Creating a bot needs at least one model with "Available for AI delegation"
-  turned on (Settings → Models → the model's **Advanced** settings). Without
+  turned on: Settings → Models → edit the provider → in the **MODEL
+  SETTINGS** list, the **Advanced** button on the model's row (not the
+  provider-level "Advanced settings" at the top of the dialog). Without
   `modelKey` the host uses the first such model; a given `modelKey` must name
   a configured model enabled for AI delegation. Otherwise `bot_create` fails
   with `MODEL_NOT_CONFIGURED` and says which setting to change.

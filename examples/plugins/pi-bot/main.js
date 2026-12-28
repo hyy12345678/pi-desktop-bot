@@ -610,7 +610,7 @@ async function handleCreate(args, ctx) {
           "MODEL_NOT_CONFIGURED",
           modelKey
             ? `Model "${modelKey}" is not a configured, ready model. Omit modelKey, or ask the user for a model key from Settings → Models (provider id/model id). Host: ${describeError(error)}`
-            : `No model is enabled for AI delegation, so the bot has no model. Ask the user to open Settings → Models, choose a model's Advanced settings, turn on "Available for AI delegation", and save; then retry. Do not guess model keys. Host: ${describeError(error)}`,
+            : `No model is enabled for AI delegation, so the bot has no model. Ask the user to open Settings → Models, edit the provider, click the Advanced button on a model's row in MODEL SETTINGS (not the provider's "Advanced settings"), turn on "Available for AI delegation", and save; then retry. Do not guess model keys. Host: ${describeError(error)}`,
         );
       }
       hostFailure(error, "BOT_SPAWN_FAILED", "Could not create the bot session");

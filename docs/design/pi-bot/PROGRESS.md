@@ -19,7 +19,7 @@
 | 04 | [04-team-ui.md](04-team-ui.md) | Implemented + verified (v0.3.0) | Degraded-store display, read-only permission-mode label (app copy, cached `session/list`), missing-session cleanup, two-step panel remove (session kept, refused while running), roster cap 16, i18n, `bot_list` availability fix; no event-driven roster |
 | 05 | [05-persona-memory.md](05-persona-memory.md) | Implemented + verified (v0.4.0) | Session-context persona reminder per context window (`agent.modelContext`, key `pi-bot.persona.v1`, ≤ 4,000 bytes); Session Expert and per-send prefix rejected; `bot_update` stays metadata-only |
 | 06 | [06-distribution.md](06-distribution.md) | Implemented + verified (v0.5.0); publishing prepared, not executed | No upstream write access → plugin center from this repo; skill was inert without `agent.prompt.inject` (fixed); `engines` `>=0.25.2-beta.2`; orphaned-team cleanup command; `bot_create` `idempotencyKey`; plugin CHANGELOG |
-| 07 | [07-validation.md](07-validation.md) | Partly done | No-cost acceptance automated: live compaction with a local model fixture (4/4) and Electron panel (3/3); live provider, packaged-app dialogs, and Windows run remain |
+| 07 | [07-validation.md](07-validation.md) | Partly done | No-cost acceptance automated (compaction 5/5, panel 3/3); manual live-provider compaction passed; packaged-app dialogs and Windows run remain |
 
 ## Implementation baseline
 

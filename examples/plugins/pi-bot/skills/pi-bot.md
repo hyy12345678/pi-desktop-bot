@@ -107,7 +107,8 @@ Avoid it for:
 - `modelKey` is optional and usually best omitted: the host then uses the
   first model the user enabled for AI delegation. Bots can only be created
   when at least one model has "Available for AI delegation" turned on
-  (Settings → Models → the model's Advanced settings). If `bot_create`
+  (Settings → Models → edit the provider → the Advanced button on the
+  model's row in MODEL SETTINGS, not the provider's "Advanced settings"). If `bot_create`
   fails with `MODEL_NOT_CONFIGURED`, ask the user to turn it on; do not guess
   model keys. A given `modelKey` must be `<provider id>/<model id>` of a
   configured model. `thinkingLevel` is optional as well.

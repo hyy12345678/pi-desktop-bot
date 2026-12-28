@@ -1,8 +1,8 @@
 # 07 — Validation and Release Acceptance (v0.5.0)
 
 - Status: Partly done. The no-cost acceptance runs are automated and
-  passing; the live-provider run and the in-app upgrade dialog need the
-  publisher's authorization or a packaged app (section 5).
+  passing, and one manual live-provider compaction passed (section 2.5);
+  the packaged-app dialogs and the Windows run remain (section 5).
 - Depends on: steps 03–06.
 
 ## 1. Goal
@@ -38,6 +38,18 @@ re-runnable on macOS and Windows, and list exactly what is still unproven.
    snapshot.
 5. The two `ToolSearch` queries the skill documents activate all eight
    on-demand bot tools in the real runtime (at most four per search).
+
+### 2.5 Manual live-provider compaction (dev app, macOS)
+
+The publisher ran the dev app (`node scripts/dev-electron.mjs`, isolated
+`~/.pi-desktop-dev`) with a custom OpenAI-compatible endpoint, created a
+bot whose persona was "每次回答都以【R】开头" (start every answer with
+【R】), gave it tasks, ran `/compact` in the bot session, and asked who it
+was. The answer started with 【R】, gave its name and role, and restated
+the team rules in the reminder's own terms (only lead-assigned work, no
+managing other bots, a short report per task). Pass. Manual and
+single-run: it shows the reminder working with a real model, not a
+statistical guarantee.
 
 ### 2.4 Findings from the first manual run in the dev app
 
@@ -100,7 +112,7 @@ them to the primary checkout the same way as the root `node_modules`.
       tool, command, permission, and limit.
 - [x] `engines.piDesktop` equals the oldest tested host.
 - [ ] Windows run of section 3 (deferred until the Windows handoff).
-- [ ] Live-provider compaction (section 5).
+- [x] Live-provider compaction (section 2.5, manual).
 - [ ] Install the `.piplug` in a clean packaged app and review the
       permission dialog, including the upgrade diff from a 0.3.x install.
 - [ ] Tag, GitHub release with the `.piplug` and its SHA-256, plugin-center
@@ -110,6 +122,5 @@ them to the primary checkout the same way as the root `node_modules`.
 
 | Gap | Why it is open | Needs |
 | --- | --- | --- |
-| Model behaviour with the reminder after a real compaction | The fixture proves delivery, not that a real model keeps the persona | One authorized run on a provider the publisher chooses, and acceptance of its cost |
 | Install and upgrade permission dialogs, native `session/delete` consent | Rendered by the packaged desktop app, not by these harnesses | A packaged build in a clean profile; `verify:ui:*` only on explicit request |
 | Windows | Not run on Windows yet | The Windows handoff |
