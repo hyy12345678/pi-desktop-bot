@@ -23,10 +23,11 @@ Renderer ─▶ Preload IPC ─▶ Electron Main ─▶ Rust host-core / Node ag
 | Hotspots shrink or stay stable | `rpc/mod.rs` (11,235 LOC), `sessions.rs` (8,456), `runtime.ts` (9,688), `Sidebar.tsx` (2,731), `electron/main/index.ts` (1,290), `app-store.ts` (488) each get at most a routing or wiring line. All logic goes into new modules. |
 | Architecture changes need an ADR | The ADR above is the proposal; it becomes Accepted when P1 lands. |
 
-Documentation drift found while designing: the root `AGENTS.md` §2 routes to
-`apps/desktop/electron/AGENTS.md`, `apps/desktop/electron/ipc/AGENTS.md`, and
-`packages/shared/AGENTS.md`, which do not exist. Only
-`apps/desktop/src/AGENTS.md` exists. P0 fixes the routing table.
+Documentation drift found while designing: the root `AGENTS.md` §2 routed to
+six scoped `AGENTS.md` files that do not exist (Electron main, IPC,
+host-core, agent runtime, Plugin SDK, shared). Only
+`apps/desktop/src/AGENTS.md` (and `docs/plugin-plan/AGENTS.md`) exist. Fixed
+in P0: the table lists only existing files.
 
 ## 2. Layer map
 

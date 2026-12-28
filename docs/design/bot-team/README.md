@@ -16,7 +16,8 @@ are carried into these documents and cited where they decide something.
 - Delivery form: **built into this fork's core** (option B, decided by the
   product owner). The architecture decision is recorded as a proposal in
   [ADR bot-team-core](../../adr/bot-team-core.md).
-- Implementation: not started. The plugin prototype stays on this branch
+- Decisions D1–D8: taken (2026-12-28, [05-roadmap.md](05-roadmap.md)).
+- Implementation: P0 in progress. The plugin prototype stays on this branch
   until phase 1 replaces it (see [05-roadmap.md](05-roadmap.md) §P0).
 
 ## Documents
@@ -27,7 +28,8 @@ are carried into these documents and cited where they decide something.
 | [02-architecture.md](02-architecture.md) | Layer ownership, new domains, data model, how a bot maps onto sessions, identity in the system prompt, core team tools, coordination, group chat model, IPC/RPC surfaces, upstream-sync strategy |
 | [03-features.md](03-features.md) | Detailed behaviour per feature area: bots and parts, roles and rights, bot-to-bot work, group chats, memory, scheduling, private bots, UI surfaces, the full team tool contract |
 | [04-security.md](04-security.md) | Threat model, trust boundaries, approvals, private bots, prompt-injection rules |
-| [05-roadmap.md](05-roadmap.md) | Phases P0–P8 with scope, acceptance criteria, tests, risks, migration from the plugin, and open decisions |
+| [05-roadmap.md](05-roadmap.md) | Phases P0–P8 with scope, acceptance criteria, tests, risks, migration from the plugin, and the decisions taken |
+| [fork-delta.md](fork-delta.md) | Every upstream file the fork edits, fork-owned paths, and the upstream sync routine |
 
 ## Reading order
 

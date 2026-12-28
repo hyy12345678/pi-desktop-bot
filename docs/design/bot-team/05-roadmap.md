@@ -30,9 +30,10 @@ scopes exist.
 
 **Scope**
 
-1. Decide the open items in §Decisions marked P0, especially app identity.
-2. Fix `AGENTS.md` §2 routing (it names three `AGENTS.md` files that do not
-   exist; 02 §1) or add the missing files with real rules.
+1. Record the decisions (§Decisions). Done.
+2. Fix `AGENTS.md` §2 routing (it named six `AGENTS.md` files that do not
+   exist; 02 §1). Done: the table lists only existing files.
+2a. Implement the app identity (D1) on its own branch.
 3. Create `docs/design/bot-team/fork-delta.md` listing every upstream file
    the fork touches, with the reason (02 §11).
 4. Set up the upstream remote and a sync routine (`git fetch upstream`,
@@ -233,13 +234,22 @@ platforms; release checklist (pattern: `../pi-bot/07-validation.md` §4).
 
 ## Decisions
 
-| # | Decision | Needed by | Recommendation |
-| --- | --- | --- | --- |
-| D1 | **App identity of the fork**: product name, app id, data directory. Today the fork uses upstream's `APP_ID` and `~/.pi-desktop`, so it cannot be installed beside upstream PI-Desktop without sharing data | P0 | Own name, app id, and data directory (for example `~/.pi-bot-team`), with an optional one-time import from `~/.pi-desktop` |
-| D2 | Keep `feat/pi-bot-plugin` history by merging into the fork's `main` | P0 | Yes, as the prototype record |
-| D3 | Upstream sync cadence | P0 | Every two weeks, plus before each phase branch |
-| D4 | Hide Task subagents in team sessions | P1 | Yes (02 §6) |
-| D5 | Default permission preset for new bots | P1 | "Ask every time" |
-| D6 | Keep ordinary sessions beside the team, or make the team the default home | P1 / P8 | Keep both in P1; revisit the default home in P8 |
-| D7 | Bot creation without the "Available for AI delegation" opt-in | P1 | Yes (03 §2.2) |
-| D8 | P7 order | after P3 | As listed in P7 |
+All decided by the product owner on 2026-12-28.
+
+| # | Decision | Outcome |
+| --- | --- | --- |
+| D1 | App identity of the fork | Display name **PI Bot**, app id **`io.github.hyy12345678.pi-bot`**, data directory **`~/.pi-bot`** (development **`~/.pi-bot-dev`**). No import from `~/.pi-desktop` for now (none exists on the development machine); add it if users need it. Implemented as the first P0 code change |
+| D2 | `feat/pi-bot-plugin` history | Merged into the fork's `main` through a PR, as the prototype record |
+| D3 | Upstream sync cadence | Every two weeks and before each phase branch ([fork-delta.md](fork-delta.md)) |
+| D4 | Task subagents in team sessions | Hidden (02 §6) |
+| D5 | Default permission preset for new bots | "Ask every time" |
+| D6 | Ordinary sessions beside the team | Kept; the default home is revisited in P8 |
+| D7 | Bot creation without "Available for AI delegation" | Yes (03 §2.2) |
+| D8 | P7 order | As listed in P7, phone and browser remote first |
+
+## Delivery approach for P1
+
+Build a **thin vertical slice first**: Chief appears → the user asks it to
+create a bot → the bot shows in the sidebar → the user chats with it → it
+keeps its identity after compaction. Settings pages, the details panel, and
+the plugin import follow once that slice works end to end.
