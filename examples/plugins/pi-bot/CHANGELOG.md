@@ -9,6 +9,9 @@
 - The package ships the LGPL-3.0 license.
 - Team panel: a notice shown before a language change now switches to the
   new language too.
+- `bot_create` failing with `MODEL_NOT_CONFIGURED` now tells the lead which
+  setting to change ("Available for AI delegation" in a model's Advanced
+  settings) instead of leaving it to guess model keys.
 - The PI Bot Team skill now reaches the agent. Earlier versions declared it
   without `agent.prompt.inject`, so the host skipped it.
 - `bot_create` accepts `idempotencyKey`. Retrying with the same key returns

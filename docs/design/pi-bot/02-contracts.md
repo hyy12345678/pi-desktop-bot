@@ -676,6 +676,12 @@ For `session/delete`, the host's consent layer returns `PERMISSION_DENIED`
 when the user declines, and the session service returns `AGENT_BUSY` for a
 running session and `INVALID_ARGUMENT` for a native-pi session.
 
+Exception (v0.5.0): a `spawn` rejected with `MODEL_NOT_CONFIGURED` keeps
+the code but `bot_create` replaces the message with the action the user must
+take (enable "Available for AI delegation" in a model's Advanced settings,
+or fix `modelKey`) and appends the host message. The lead sees only the
+message (§6.3), and in a real-app run it otherwise guessed model keys.
+
 The generic codes `UNKNOWN` and `PLUGIN_API_FAILED` are treated as "no
 usable host code"; they are replaced by the plugin fallback so the lead gets
 an actionable code.

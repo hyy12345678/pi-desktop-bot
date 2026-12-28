@@ -1743,6 +1743,26 @@ test("a degraded store gives no persona reminder", async (t) => {
   assert.equal(await readSessionContext(runtime, "bot-session-1"), undefined);
 });
 
+test("bot_create explains MODEL_NOT_CONFIGURED as a setting the user must change", async (t) => {
+  const { tool, control, readStore, storeFile } = await fixture(t);
+  const base = control.handler;
+  control.handler = async (input) => {
+    if (input.operation === "session/collaboration/spawn") {
+      throw codedError("MODEL_NOT_CONFIGURED", "No matching configured model is available");
+    }
+    return base(input);
+  };
+  await assert.rejects(tool("bot_create").execute({ name: "Researcher", role: "Finds facts" }, LEAD), {
+    code: "MODEL_NOT_CONFIGURED",
+    message: /turn on "Available for AI delegation".*Do not guess model keys\. Host: No matching configured model is available/s,
+  });
+  await assert.rejects(
+    tool("bot_create").execute({ name: "Researcher", role: "Finds facts", modelKey: "anthropic/claude" }, LEAD),
+    { code: "MODEL_NOT_CONFIGURED", message: /Model "anthropic\/claude" is not a configured, ready model\. Omit modelKey/ },
+  );
+  assert.equal(existsSync(storeFile) ? readStore().bots.length : 0, 0, "nothing is recorded");
+});
+
 test("bot_create with an idempotency key replays the same bot instead of duplicating it", async (t) => {
   const { tool, calls, readStore } = await fixture(t);
   const args = { name: "Researcher", role: "Finds facts", persona: "Cite sources.", idempotencyKey: "create-researcher-1" };

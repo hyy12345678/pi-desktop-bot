@@ -603,6 +603,16 @@ async function handleCreate(args, ctx) {
     try {
       delivery = await callCollaboration("spawn", spawnArgs);
     } catch (error) {
+      if (errorCode(error) === "MODEL_NOT_CONFIGURED") {
+        // The lead only sees the message text, so say what the user must change
+        // instead of letting the agent guess model keys. The host code is kept.
+        fail(
+          "MODEL_NOT_CONFIGURED",
+          modelKey
+            ? `Model "${modelKey}" is not a configured, ready model. Omit modelKey, or ask the user for a model key from Settings → Models (provider id/model id). Host: ${describeError(error)}`
+            : `No model is enabled for AI delegation, so the bot has no model. Ask the user to open Settings → Models, choose a model's Advanced settings, turn on "Available for AI delegation", and save; then retry. Do not guess model keys. Host: ${describeError(error)}`,
+        );
+      }
       hostFailure(error, "BOT_SPAWN_FAILED", "Could not create the bot session");
     }
     if (

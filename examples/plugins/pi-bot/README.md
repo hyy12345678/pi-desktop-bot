@@ -102,8 +102,11 @@ your local plugin sources.
   beginning after compaction (the full text stays in the bot's first
   message). `bot_update` changes reach the bot from its next context
   window.
-- `modelKey` must name a model enabled for AI delegation in model settings;
-  omitting it inherits the configured subagent model.
+- Creating a bot needs at least one model with "Available for AI delegation"
+  turned on (Settings → Models → the model's **Advanced** settings). Without
+  `modelKey` the host uses the first such model; a given `modelKey` must name
+  a configured model enabled for AI delegation. Otherwise `bot_create` fails
+  with `MODEL_NOT_CONFIGURED` and says which setting to change.
 - The bot tools are hidden in Plan and Goal modes because they have no
   plan-safe actions.
 - Requires PI-Desktop `>=0.25.2-beta.2` (the oldest tested host). Persona

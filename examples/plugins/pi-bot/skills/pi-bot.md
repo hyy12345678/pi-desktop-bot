@@ -90,9 +90,13 @@ Avoid it for:
 ## Limits and notes
 
 - A team holds at most 16 bots; pick names that describe the role.
-- `modelKey` is optional. When set, the model must be enabled for AI
-  delegation in model settings; when omitted, the bot inherits the configured
-  subagent model. `thinkingLevel` is optional as well.
+- `modelKey` is optional and usually best omitted: the host then uses the
+  first model the user enabled for AI delegation. Bots can only be created
+  when at least one model has "Available for AI delegation" turned on
+  (Settings → Models → the model's Advanced settings). If `bot_create`
+  fails with `MODEL_NOT_CONFIGURED`, ask the user to turn it on; do not guess
+  model keys. A given `modelKey` must be `<provider id>/<model id>` of a
+  configured model. `thinkingLevel` is optional as well.
 - Bots inherit the project and the permission mode of the session that spawned
   them, including Auto. Treat newly created bots as having the lead's
   privileges.
