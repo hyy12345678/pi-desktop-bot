@@ -1021,8 +1021,10 @@ Open questions for later steps:
 
 ## 13. Next step
 
-Step 03 is implemented; the next step is to review the diff and commit, then
-draft `04-team-ui` (team panel: status, degraded-store display, roster
-behaviour, and event-driven refresh) on top of the v0.2 contracts. Steps 05
-(persona durability and compaction), 06 (distribution/versioning), and 07
-(real-app acceptance) follow the roadmap in `01-overall-design-analysis.md`.
+Step 03 is implemented and committed (`c69feacf1`). `04-team-ui.md` is
+drafted (design only, targets v0.3.0); its section 5 lists the contract
+deltas to sync into this document when implemented (roster cap 16,
+`permissionMode` on roster entries, `pi-bot.remove`, and the §7.4
+`localStorage` drift fix). Steps 05 (persona durability and compaction), 06
+(distribution/versioning), and 07 (real-app acceptance) follow the roadmap
+in `01-overall-design-analysis.md`.

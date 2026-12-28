@@ -3,8 +3,8 @@
 - Branch: `feat/pi-bot-plugin`
 - Worktree: `C:\workspace\PI-Desktop-worktrees\pi-bot-plugin`
 - Base: `origin/main` (`c727cbef3`)
-- Phase: design track + step 03 implementation
-- Last updated: end of step 03 implementation
+- Phase: design track + step 03 implementation + headless real-host validation + step 04 design draft
+- Last updated: after drafting `04-team-ui.md`
 
 ## Step status
 
@@ -12,8 +12,8 @@
 | --- | --- | --- | --- |
 | 01 | [01-overall-design-analysis.md](01-overall-design-analysis.md) | Done (Draft for review) | Positioning, architecture, data ownership, risks, roadmap, open decisions |
 | 02 | [02-contracts.md](02-contracts.md) | Done (Draft for review, synced to v0.2.0) | Tool schemas, limits, result shapes, error mapping, panel channels, idempotency/delivery, store format, host mapping, known drift |
-| 03 | [03-lifecycle.md](03-lifecycle.md) | Implemented + verified (v0.2.0) | `bot_update`, `bot_remove`, deleted-session reconciliation, store versioning/downgrade protection, Auto-mode creation policy |
-| 04 | `04-team-ui.md` | Not started | Event-driven roster, inherited-mode display, i18n, completion notices |
+| 03 | [03-lifecycle.md](03-lifecycle.md) | Implemented + verified (v0.2.0) + real-host smoke | `bot_update`, `bot_remove`, deleted-session reconciliation, store versioning/downgrade protection, Auto-mode creation policy; headless real-host/PluginRuntime validation passed |
+| 04 | [04-team-ui.md](04-team-ui.md) | Draft for review (targets v0.3.0) | Degraded-store display, read-only permission-mode label, missing-session cleanup, panel remove (session kept), roster cap 16, i18n; no event-driven roster |
 | 05 | `05-persona-memory.md` | Not started | Persona durability after compaction; Session Expert evaluation |
 | 06 | `06-distribution.md` | Not started | Packaging/installation story and discoverability |
 | 07 | `07-validation.md` | Not started | Real-app acceptance scenarios, evidence reuse, release checklist |
@@ -25,8 +25,8 @@
   `views/team.html`, `README.md`.
 - Tests: `apps/desktop/test/plugin-pi-bot.test.mjs` (42 tests).
 - Registration: `examples/plugins/README.md` pi-bot section.
-- Working tree is uncommitted on this branch; commit/push waits for explicit
-  user request.
+- Committed on `feat/pi-bot-plugin` at `c69feacf1` (parent `c727cbef3` =
+  `origin/main`); working tree clean at that commit; nothing pushed.
 
 ## Validation evidence and reuse rule
 
@@ -37,11 +37,78 @@
 | Design docs link/path check | Passing | Steps 01–03 |
 | Design docs trailing whitespace scan | Clean | Steps 01–03 (re-run after step 03 sync) |
 | `git diff --check` | Passing | Steps 01–03 (tracked files; untracked docs also whitespace-scanned) |
+| Headless real-host + real PluginRuntime smoke (15 steps) | 15/15 passing | After commit `c69feacf1`; see evidence block below |
+| `node --check examples/plugins/pi-bot/main.js` · manifest JSON parse | Passing | Step 03 implementation |
 
 Reuse rule: do not repeat a validation whose code and fixtures are unchanged;
 cite the recorded result instead. Add new tests at the lowest level that
 fails on regression when behaviour changes. Do not run `verify:ui:*` unless
 the user explicitly asks.
+
+### Headless real-machine validation (step 03 follow-up)
+
+What ran (throwaway script, not committed; deleted after the run):
+`node .pi-bot-validation.tmp.mjs` in the worktree. It boots the real
+`target/debug/pi-desktop-host-core.exe` against an isolated temp data dir and
+project, installs `examples/plugins/pi-bot` through `plugins.installFromPath`,
+and wires the real `PluginRuntime` (real forked plugin process), real
+`createMcpControlController`, and real `createSessionCollaborationService` to
+the real host. Stubbed only at external edges: the sidecar `agent.getStatus`
+returns idle, and the agent-host bridge `startTurn` / `queue` are no-ops, so no
+model/provider network call happens.
+
+Passed steps (15):
+1. Host handshake (protocol 11) + stub provider/settings seed.
+2. `plugins.installFromPath` → installed copy under data dir, `status: ready`,
+   `enabled: true`, permissions `agent.tool.register`, `desktop.control`,
+   `ui.view`.
+3. Lead session created (mode `agent`, permission `inherit`) and turn admitted
+   via `session.beginTurn` (the host only accepts an admitted running
+   `sourceTurnId`).
+4. 8 tools registered: `bot_create`, `bot_list`, `bot_send`, `bot_status`,
+   `bot_result`, `bot_cancel`, `bot_update`, `bot_remove`.
+5. `bot_create` → real collaboration spawn: host session titled
+   `Researcher · Finds facts`, mode `agent`, permission `inherit`; message
+   `queued`; `modelKey` inherited; store file
+   `<dataDir>/plugins/data/local.pi-bot/bots.json` has version 1 and the bot
+   record; collaboration list shows parent/child linkage.
+6. Panel `pi-bot.roster` returns the bot with live collaboration status;
+   `pi-bot.open-session` (with `{userGesture: true}`) returns the real host
+   session through `session/open`.
+7. Host restart: bot session and store survive; `bot_list` reads live title
+   (restart recovers the running lead turn to `interrupted`); a new lead turn
+   is admitted afterwards.
+8. `bot_status`, `bot_result`, `bot_cancel` succeed through the real service.
+9. `bot_update` renames the real host session to `Analyst · Reviews findings`;
+   session id unchanged.
+10. `bot_remove` default: `sessionOutcome: "kept"`, no consent request, host
+    session still exists.
+11. `bot_remove {deleteSession: true}`: host consent request
+    `{operation: "session/delete", pluginId: "local.pi-bot", args: [sessionId], offerSession: false}`,
+    real host session deleted, store entry gone.
+12. Denied consent keeps both the host session and the bot record; error is
+    `PERMISSION_DENIED: user declined session/delete`.
+13. Panel channel ops reached the desktop control layer: `session/open`,
+    `session/rename`, `session/delete`.
+
+```text
+Task candidate: c69feacf1
+Base main: c727cbef3 (origin/main)
+E2E suites: headless real-host + real-PluginRuntime smoke (15 steps)
+Result: PASS 15/15
+Environment: Windows; Node v22.20.0; host binary from primary checkout
+  target/debug/pi-desktop-host-core.exe; worktree node_modules junction and
+  prebuilt packages/*/dist; isolated temp data dir and project; no Electron
+  window, no renderer build, no provider network call
+```
+
+Not covered by this smoke (deferred to full Electron E2E / step 07): real
+renderer build and panel UI rendering, native consent dialog presentation,
+real model turn completion/notification, shared-install or host-version
+matrix. The host rejects spawns whose `sourceTurnId` is not an admitted
+running turn (`PERMISSION_DENIED: sending turn is no longer active`) and
+recovers running turns to `interrupted` on restart — expected host behavior,
+not a plugin defect.
 
 ## Design decisions recorded so far
 
@@ -91,6 +158,16 @@ the user explicitly asks.
 - Auto-mode creation: no plugin-side block or confirmation in v0.2; skill,
   tool descriptions, and README warn about inheritance, panel surfaces it
   read-only (step 03, step 04).
+- Step 04 panel decisions (draft): degraded-store states render as a
+  distinct localized state; roster stays polling + existing events (no host
+  event exists); roster cap raised 12 → 16; roster entries gain
+  `permissionMode` read-only via `session/list` (no consent, no host
+  change); new `pi-bot.remove` channel removes the record and keeps the
+  session (no consent); session deletion stays tool-only with the host
+  consent dialog; missing-session cards show "Session unavailable" and
+  offer Remove; panel language follows the app locale (no `localStorage`
+  key); `bot_create` spawn keeps `notifyOnCompletion: false`;
+  `syncSessionTitle` stays `true`; orphaned teams deferred to step 06.
 
 ## Open decisions (from step 01, still open)
 
@@ -108,27 +185,30 @@ the user explicitly asks.
 - Whether `bot_remove` with `deleteSession: false` should refuse or
   auto-cancel while the bot is running.
 - Explicit maintenance flow for teams orphaned by deletion of the lead
-  session (step 04/06).
-- Whether `syncSessionTitle` should default to `false` to respect manual
-  session titles.
+  session (deferred to step 06; see `04-team-ui.md` §4.9).
+- ~~Whether `syncSessionTitle` should default to `false`~~ — resolved in
+  `04-team-ui.md` §4.8: keep `true`.
 
 ## New open items from step 02
 
 - Caller-supplied create idempotency key vs orphan recovery (candidate for
   step 03).
-- Roster paging for 13–16 bots (candidate for step 04).
+- ~~Roster paging for 13–16 bots~~ — resolved in `04-team-ui.md` §4.3:
+  raise the roster cap to 16, no paging.
 - `delivery` missing from shared TS types and the plugin API spec type block
   while Electron accepts it for `send`: documentation drift to fix when the
   spec is next touched.
-- `initialTask` completion feedback: keep polling or enable notification once
-  the UI can show completion state.
+- ~~`initialTask` completion feedback~~ — resolved in `04-team-ui.md` §4.7:
+  keep `notifyOnCompletion: false` on spawn; lead polls or uses `bot_send`.
 
 ## Next action
 
-Step 03 is implemented and documented. Next: review the diff and commit (on
-the user's go-ahead), then draft `04-team-ui.md` (panel: degraded-store
-display, roster refresh, inherited-mode display, confirmation copy for hard
-session deletion, i18n). Then step 05 (persona durability and compaction).
+`04-team-ui.md` is drafted (design only, not implemented). Next: review the
+draft, then implement v0.3.0 per its section 6 — `main.js` roster
+`permissionMode` join and cap 16, `pi-bot.remove`, `team.html` states and
+strings, manifest `0.3.0`, tests, and sync `02-contracts.md` per section 5.
+Full Electron UI/E2E validation stays deferred until a renderer build and
+Playwright are available (step 07).
 
 Residual gaps recorded for step 03, not blocking closure:
 - `version < STORE_VERSION` migration chain not implemented (no older
@@ -152,3 +232,12 @@ Residual gaps recorded for step 03, not blocking closure:
   v0.2.0), store degraded modes and write-time persist snapshot, title cap
   80, skill/README/plugins-index updates, 42/42 tests passing, synced
   02-contracts and 03-lifecycle.
+- Step 03 commit: `c69feacf1` on `feat/pi-bot-plugin` (12 files), not pushed.
+- Real-host validation: headless real-host + real-PluginRuntime smoke, 15/15
+  steps passing (see validation evidence and evidence block above); script
+  deleted after the run.
+- Step 04 design: added `04-team-ui.md` (thin panel design, target v0.3.0),
+  updated README index and this progress file; closed roster-paging,
+  degraded-store-display, `initialTask`-notification, and
+  `syncSessionTitle` open items; deferred orphaned-team maintenance to
+  step 06.

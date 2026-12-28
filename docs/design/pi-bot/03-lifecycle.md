@@ -713,9 +713,9 @@ Lowest-level tests that would fail on regression, added to
 
 ## 15. Next step
 
-v0.2.0 is implemented and [02-contracts.md](02-contracts.md) is synced. Next:
-review the diff and commit the change, then draft `04-team-ui.md` (panel
-status, degraded-store display, roster refresh, and remove/delete copy that
-states deletion is hard and unrecoverable). Steps 05 (persona durability and
-compaction), 06 (distribution/versioning), and 07 (real-app acceptance)
-follow.
+v0.2.0 is implemented, committed (`c69feacf1`), and synced into
+[02-contracts.md](02-contracts.md). `04-team-ui.md` is drafted (design only,
+targets v0.3.0): degraded-store display, read-only permission-mode label,
+missing-session cleanup, panel remove (session kept), roster cap 16, and
+i18n. Steps 05 (persona durability and compaction), 06
+(distribution/versioning), and 07 (real-app acceptance) follow.
