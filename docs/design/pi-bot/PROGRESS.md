@@ -52,7 +52,7 @@
 | Throwaway jsdom check of `views/team.html` (fake bridge, not committed) | Passing | Step 04 implementation (v0.3.0); see `04-team-ui.md` §9 |
 | `tsc --noEmit` for `packages/shared` | Passing | Step 04 (`delivery` type) |
 | `node scripts/check-architecture.mjs` · `biome lint` | Passing | Step 04 |
-| Headless real-host smoke for v0.3.0 | **Not run** | macOS machine has no Rust toolchain to build `pi-desktop-host-core`; see residual gaps |
+| `node scripts/e2e-pi-bot.mjs` (headless real host-core + real PluginRuntime, committed) | 9/9 passing | v0.3.0 at `8918b64e7`, macOS; see evidence block below |
 
 Reuse rule: do not repeat a validation whose code and fixtures are unchanged;
 cite the recorded result instead. Add new tests at the lowest level that
@@ -226,6 +226,35 @@ not a plugin defect.
 - ~~`initialTask` completion feedback~~ — resolved in `04-team-ui.md` §4.7:
   keep `notifyOnCompletion: false` on spawn; lead polls or uses `bot_send`.
 
+### Headless real-host E2E (v0.3.0)
+
+`scripts/e2e-pi-bot.mjs` (`test:e2e:pi-bot`) replaces the deleted v0.2.0
+throwaway smoke. Real: host-core binary and database, `PluginRuntime` with
+a forked plugin process, `createMcpControlController`, and
+`createSessionCollaborationService`. Stubbed at external edges only: the
+sidecar reports idle and the agent-host bridge starts no model turn; bot
+turns are completed through host RPCs. Scenarios: real spawn copies the
+lead's stored mode; roster labels from the real `session/list`; a queued
+bot is refused on `bot_remove` (both modes) and `pi-bot.remove`; a
+completed bot is idle; with 101 newer sessions both bots fall outside the
+100-session collaboration window and `bot_list` still reports them
+available; a deleted session yields the real host `NOT_FOUND` in the
+roster and `available: false`; panel remove cleans the missing record and
+keeps a live session; a stale panel is refused.
+
+```text
+Task candidate: 8918b64e7 + scripts/e2e-pi-bot.mjs (uncommitted at run time)
+Base main: c727cbef3 (origin/main)
+E2E suites: node scripts/e2e-pi-bot.mjs
+Result: PASS 9/9
+Environment: macOS arm64; Node v22.23.2; rustc 1.101.0 stable;
+  host-core built in the primary checkout (`cargo build -p host-core
+  --locked`, target/debug); worktree node_modules symlinked to the primary
+  checkout; packages/shared/dist built in the worktree with
+  `node node_modules/typescript/bin/tsc -p packages/shared/tsconfig.json`;
+  isolated scratch dirs; no Electron window, no renderer, no provider call
+```
+
 ## Cross-platform handoff (macOS → Windows)
 
 Development continues on the Windows machine. Facts checked for v0.3.0:
@@ -266,8 +295,24 @@ node --test apps/desktop/test/plugin-pi-bot.test.mjs
   reads the primary checkout's `dist` (built from `main`) until that
   package is rebuilt from this branch; nothing reads `delivery` from the
   type today.
-- Re-run the headless real-host smoke there with
-  `target/debug/pi-desktop-host-core.exe` (Next action item 2).
+- Real-host E2E on Windows (`scripts/e2e/host.mjs` resolves the `.exe`;
+  the script scopes by the project path the host records, so 8.3 short
+  names or drive-letter case in `%TEMP%` do not matter):
+
+  ```powershell
+  node node_modules\typescript\bin\tsc -p packages\shared\tsconfig.json
+  $env:PI_DESKTOP_HOST_BIN = "C:\workspace\PI-Desktop\target\debug\pi-desktop-host-core.exe"
+  node scripts\e2e-pi-bot.mjs
+  ```
+
+  Adjust `PI_DESKTOP_HOST_BIN` to the primary checkout's build output.
+- **Do not run `pnpm <script>` from a worktree whose `node_modules` is a
+  link to the primary checkout.** pnpm 12 verifies dependencies before
+  running a script and rewrote the shared `.bin` shims with worktree paths
+  on macOS (fixed by rewriting them back and checking with the AGENTS.md §5
+  grep). Windows junctions share the same shims. Call the script with
+  `node` directly (`node scripts/check-pr-base-main.mjs`,
+  `node --test ...`, `node node_modules/typescript/bin/tsc ...`).
 
 ## Next action
 
@@ -276,10 +321,8 @@ DOM level. Next:
 
 1. Done: v0.3.0 committed locally on `feat/pi-bot-plugin` (not pushed;
    handoff to Windows is deferred).
-2. Re-run the headless real-host smoke on a machine with a built
-   `pi-desktop-host-core` (the Windows checkout has one), adding steps for
-   `bot_list` outside the discovery window, `pi-bot.remove`, the working
-   check, and `session/list` permission labels.
+2. Done: `scripts/e2e-pi-bot.mjs` passed 9/9 against a real host-core on
+   macOS (evidence above). Re-run it on Windows after a handoff.
 3. Steps 05 (persona durability), 06 (distribution, orphaned teams, create
    idempotency), and 07 (real-app acceptance inside Electron).
 
@@ -296,10 +339,9 @@ Residual gaps, not blocking step 04:
 - Real host consent dialog for `session/delete`, `session/open` gesture
   handling, and the panel inside Electron are covered by host/Electron tests
   and the step 07 acceptance run, not by the plugin tests.
-- v0.3.0 has not run against a real host-core yet (item 2 above). The
-  host facts it depends on (`NOT_FOUND` mapping, `session/list` shape and
-  scope filter, 100-session collaboration window) were verified by reading
-  the source at `c727cbef3`.
+- The real-host E2E exercises the host and Electron services but not the
+  Electron window, the native consent dialog, or a real model turn
+  (step 07).
 
 ## Change log
 
@@ -336,3 +378,6 @@ Residual gaps, not blocking step 04:
   manifest 0.3.0; skill and READMEs; `delivery` added to the shared send
   type and spec; 47/47 plugin tests and a jsdom panel check passing;
   02/03/04 synced.
+- Real-host E2E: added `scripts/e2e-pi-bot.mjs` and `test:e2e:pi-bot`;
+  9/9 passing on macOS against host-core built with stable Rust. Recorded
+  the pnpm-in-worktree shim hazard and the Windows run commands.

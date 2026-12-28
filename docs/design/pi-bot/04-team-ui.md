@@ -466,6 +466,11 @@ real-app acceptance run covers it inside Electron.
   Refresh sending `refresh: true`, degraded-store and stale states.
 - `node --check main.js`, manifest JSON parse, and `git diff --check`
   clean.
+- Real host-core: `node scripts/e2e-pi-bot.mjs` 9/9 passing (spawn mode
+  copy, real `session/list` labels, working-bot refusal on both paths,
+  `bot_list` beyond the 100-session window, real `NOT_FOUND` for a deleted
+  session, panel remove of missing and live bots, stale panel); see
+  PROGRESS.md.
 - Also closed the 02 `delivery` drift: `delivery?: "queue" | "immediate"`
   added to `SessionCollaborationSendRequest` (`packages/shared`) and to the
   plugin API spec `SendInput`; `tsc --noEmit` for `packages/shared` clean.

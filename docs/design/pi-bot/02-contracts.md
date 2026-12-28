@@ -1145,6 +1145,12 @@ Open questions for later steps:
   compensating rename, concurrent mutation `BOT_BUSY`, creating-name
   collision, remove default and `deleteSession` with consent, remove
   rollback and retry, newer-store read-only degradation, unreadable store).
+- v0.3.0 real-host run: `node scripts/e2e-pi-bot.mjs` — **9/9 passing**
+  against host-core with the real `PluginRuntime`, desktop-control
+  controller, and collaboration service (PROGRESS.md evidence block). It
+  confirms the host facts §5.2 and §10 rely on: the 100-session discovery
+  window, `NOT_FOUND` from status for a deleted session, the
+  `session/list` shape, and the spawn mode copy.
 - Verification of this document: relative links checked to exist, no
   trailing whitespace, `git diff --check` clean on tracked files.
 - Residual risk: the plugin tests exercise the `session/collaboration/*`,
