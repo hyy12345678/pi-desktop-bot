@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Policy-Sync: 2026-11-24.1
+Policy-Sync: 2026-12-28.1
 
 Mandatory rules for AI coding agents working in PI-Desktop.
 
@@ -95,20 +95,18 @@ an older document describes local-main E2E integration.
 Do not maintain per-file lists in this root file. Route to the nearest
 `AGENTS.md`, the package `README.md`, and the tests instead.
 
-Common scoped rules:
+Scoped rules that exist today:
 
 | Area | Rules |
 | --- | --- |
-| Electron main process | `apps/desktop/electron/AGENTS.md` |
 | Renderer & UI | `apps/desktop/src/AGENTS.md` |
-| Rust host-core | `crates/host-core/AGENTS.md` |
-| Node agent runtime | `packages/agent-runtime/AGENTS.md` |
-| Plugin SDK | `packages/plugin-sdk/AGENTS.md` |
-| Shared contracts | `packages/shared/AGENTS.md` |
-| IPC surface | `apps/desktop/electron/ipc/AGENTS.md` |
+| Plugin plan documents | `docs/plugin-plan/AGENTS.md` |
 
-Directories without a local `AGENTS.md` follow this file, the package
-README, existing tests, and current code patterns.
+Electron main, IPC, Rust host-core, the agent runtime, the Plugin SDK, and
+shared contracts have no local `AGENTS.md`. They follow this file (§4
+ownership and boundaries, §7 hotspots, §12 tests), the package `README.md`,
+existing tests, and current code patterns. Add a local `AGENTS.md` only with
+real, durable rules, and list it here in the same change.
 
 ---
 
