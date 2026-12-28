@@ -1,5 +1,10 @@
 # PI Bot Team Design Track
 
+> **Superseded direction (2026-12-28).** This plugin track is now the
+> technical validation for the core product designed in
+> [`../bot-team/`](../bot-team/README.md). Its findings are cited there;
+> the plugin is retired in that track's phase P1.
+
 This directory holds the product and technical design of the PI Bot Team
 initiative (a plugin-first "AI bot team" layer on top of PI-Desktop).
 
