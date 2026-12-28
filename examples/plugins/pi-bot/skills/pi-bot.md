@@ -24,6 +24,20 @@ Tool names are prefixed by the plugin id:
 - `plugin_io_github_hyy12345678_pi_bot_bot_result` — read the result of a dispatch or turn
 - `plugin_io_github_hyy12345678_pi_bot_bot_cancel` — cancel a bot's running task (its session is kept)
 
+### Activate the tools first
+
+These tools are on-demand: a tool you have not activated fails with
+`Tool <name> not found`, and you cannot see its parameters until it is
+active. `ToolSearch` activates at most four tools per call, so before your
+first bot call run these two searches (exact text, names separated by
+spaces):
+
+1. `plugin_io_github_hyy12345678_pi_bot_bot_create plugin_io_github_hyy12345678_pi_bot_bot_list plugin_io_github_hyy12345678_pi_bot_bot_send plugin_io_github_hyy12345678_pi_bot_bot_status`
+2. `plugin_io_github_hyy12345678_pi_bot_bot_result plugin_io_github_hyy12345678_pi_bot_bot_cancel plugin_io_github_hyy12345678_pi_bot_bot_update plugin_io_github_hyy12345678_pi_bot_bot_remove`
+
+Activation lasts for the whole session. Never call a bot tool you have not
+activated, and never guess its parameters.
+
 Bots are looked up by name (case-insensitive) or id. A team belongs to the
 session that created it; bots cannot see or manage other bots.
 

@@ -15,9 +15,9 @@ re-runnable on macOS and Windows, and list exactly what is still unproven.
 
 | Suite | Command | Real | Stubbed | Result (macOS, `d8c490b52`+) |
 | --- | --- | --- | --- | --- |
-| Plugin contract tests | `node --test apps/desktop/test/plugin-pi-bot.test.mjs` | `PluginRuntime`, forked plugin process, store on disk | desktop-control edge | 55/55 |
+| Plugin contract tests | `node --test apps/desktop/test/plugin-pi-bot.test.mjs` | `PluginRuntime`, forked plugin process, store on disk | desktop-control edge | 56/56 |
 | Real-host E2E | `node scripts/e2e-pi-bot.mjs` | host-core, `PluginRuntime`, desktop-control controller, collaboration service | sidecar status, model turn | 13/13 |
-| Live compaction E2E | `node scripts/e2e-pi-bot-compaction.mjs` | host-core with the plugin installed, production agent sidecar, `createPluginModelContext` + host session-context cache, `PluginRuntime` | model (local OpenAI-compatible SSE fixture) | 4/4 |
+| Live compaction E2E | `node scripts/e2e-pi-bot-compaction.mjs` | host-core with the plugin installed, production agent sidecar, `createPluginModelContext` + host session-context cache, `PluginRuntime` | model (local OpenAI-compatible SSE fixture) | 5/5 |
 | Electron panel E2E | `node scripts/e2e-pi-bot-panel.mjs` | Electron/Chromium rendering `team.html`, contextIsolated preload bridge, `PluginRuntime` | desktop-control edge | 3/3 |
 | Host replay guarantee | `node --test apps/desktop/test/frozen-plugin-context.test.mjs` | host context snapshot logic | — | 7/7 |
 | Package | `pi-plugin check` / `pi-plugin pack` | devkit | — | OK, 7 files |
@@ -36,6 +36,19 @@ re-runnable on macOS and Windows, and list exactly what is still unproven.
 4. After a host and sidecar restart, the next request carries the reminder
    again and the plugin is **not** asked: the host replayed its saved
    snapshot.
+5. The two `ToolSearch` queries the skill documents activate all eight
+   on-demand bot tools in the real runtime (at most four per search).
+
+### 2.4 Findings from the first manual run in the dev app
+
+- `bot_create` failed with `MODEL_NOT_CONFIGURED` until a model had
+  "Available for AI delegation" turned on (Settings → Models → the model's
+  Advanced button in the MODEL SETTINGS list, not the provider's Advanced
+  settings). The lead guessed model keys; the error now says what to change.
+- After creating a bot, the lead called `bot_list` and `bot_send` without
+  activating them (`Tool ... not found`) and invented `bot_send` arguments
+  it had never seen. The skill and the `bot_create` description now tell it
+  to activate the tools with the two searches above.
 
 ### 2.2 What the Electron panel run proves
 

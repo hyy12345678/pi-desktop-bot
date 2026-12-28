@@ -23,6 +23,7 @@ register(new URL("../apps/desktop/test/helpers/ts-import-hooks.mjs", import.meta
 const { PluginRuntime } = await import("../apps/desktop/electron/main/plugin-runtime.ts");
 const { createPluginModelContext } = await import("../apps/desktop/electron/main/runtime/plugin-model-context.ts");
 const { sessionContextCache } = await import("../apps/desktop/electron/main/runtime/frozen-plugin-context.ts");
+const { runtimeToolDefinitions } = await import("../apps/desktop/electron/main/runtime/tool-binding.ts");
 import assert from "node:assert/strict";
 import { fork } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -48,13 +49,20 @@ const BOOTSTRAP_MARKER = "BOOTSTRAP-ONLY-MARKER-91c2";
 
 const root = await mkdtemp(join(process.env.PI_SCRATCH_DIR || tmpdir(), "pi-bot-compaction-e2e-"));
 const requests = [];
+// Queued tool calls the fixture model makes before it answers in text.
+const toolCalls = [];
 const server = createServer(async (req, res) => {
   let body = "";
   for await (const chunk of req) body += chunk;
   requests.push(JSON.parse(body));
   res.writeHead(200, { "content-type": "text/event-stream" });
-  for (const [delta, finish] of [[{ role: "assistant", content: "Fixture reply." }, null], [{}, "stop"]]) {
-    res.write(`data: ${JSON.stringify({ id: "fixture", model: "fixture", choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`);
+  const call = toolCalls.shift();
+  const delta = call
+    ? { role: "assistant", tool_calls: [{ index: 0, id: `call-${requests.length}`, type: "function",
+      function: { name: call.name, arguments: JSON.stringify(call.args) } }] }
+    : { role: "assistant", content: "Fixture reply." };
+  for (const [value, finish] of [[delta, null], [{}, call ? "tool_calls" : "stop"]]) {
+    res.write(`data: ${JSON.stringify({ id: "fixture", model: "fixture", choices: [{ index: 0, delta: value, finish_reason: finish }] })}\n\n`);
   }
   res.end("data: [DONE]\n\n");
 });
@@ -177,8 +185,9 @@ try {
       });
       return sidecar;
     };
+    let pluginTools = [];
     const params = () => ({
-      sessionId: session.id, mode: "agent", provider, thinkingLevel: "off", pluginTools: [],
+      sessionId: session.id, mode: "agent", provider, thinkingLevel: "off", pluginTools,
       projectPath, pluginModelContextEnabled: true,
       commandShell: process.platform === "win32"
         ? { id: "cmd", label: "Command Prompt", dialect: "cmd", available: true, isDefault: true }
@@ -250,6 +259,26 @@ try {
       assert.ok(restoredBlocks[0].includes(PERSONA_MARKER));
       assert.equal(reasons.length, readsBefore, "the saved snapshot was replayed without asking the plugin");
       record("PI-BOT-COMPACT-snapshot-replayed-after-restart", true);
+
+      // The skill's two ToolSearch queries must activate all eight on-demand
+      // bot tools in the real runtime (at most four per search).
+      pluginTools = runtimeToolDefinitions(runtime.getTools(), [], projectPath, false);
+      const skill = readFileSync(join(pluginDir, "skills", "pi-bot.md"), "utf8");
+      const queries = [...skill.matchAll(/^\d\. `(plugin_[^`]+ plugin_[^`]+)`$/gm)].map((match) => match[1]);
+      assert.equal(queries.length, 2, "the skill documents two activation queries");
+      for (const query of queries) toolCalls.push({ name: "ToolSearch", args: { query } });
+      const searched = await prompt("user-5", "Activate the team tools.");
+      const activated = new Set();
+      for (const message of searched.at(-1).messages ?? []) {
+        if (message.role !== "tool") continue;
+        const text = typeof message.content === "string" ? message.content : JSON.stringify(message.content);
+        const listed = text.match(/Activated on-demand tools: ([^.]+)\./);
+        if (listed) for (const name of listed[1].split(",")) activated.add(name.trim());
+      }
+      const expected = pluginTools.map((tool) => tool.name).sort();
+      assert.equal(expected.length, 8);
+      assert.deepEqual([...activated].sort(), expected, "the two documented searches activate every bot tool");
+      record("PI-BOT-COMPACT-skill-queries-activate-all-tools", true, `${activated.size} tools`);
     } finally {
       await sidecar.dispose();
     }

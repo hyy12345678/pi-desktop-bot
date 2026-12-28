@@ -991,7 +991,7 @@ const TOOL_SPECS = [
     name: "bot_create",
     risk: "medium",
     description:
-      "Create a persistent specialist bot in this lead session's team. The bot runs in its own durable session, keeps a persona, and can be given an optional first task right away. The bot inherits this session's permission mode, including Auto.",
+      "Create a persistent specialist bot in this lead session's team. The bot runs in its own durable session, keeps a persona, and can be given an optional first task right away. The bot inherits this session's permission mode, including Auto. The other team tools are on-demand too: activate the ones you need with ToolSearch (exact names, up to four per call) before calling them.",
     schema: {
       type: "object",
       properties: {

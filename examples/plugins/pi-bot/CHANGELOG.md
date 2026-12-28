@@ -9,6 +9,10 @@
 - The package ships the LGPL-3.0 license.
 - Team panel: a notice shown before a language change now switches to the
   new language too.
+- The skill and the `bot_create` description tell the lead to activate the
+  on-demand bot tools with `ToolSearch` before calling them; in a real-app
+  run the lead called `bot_list` and `bot_send` without activating them and
+  got `Tool ... not found`.
 - `bot_create` failing with `MODEL_NOT_CONFIGURED` now tells the lead which
   setting to change ("Available for AI delegation" in a model's Advanced
   settings) instead of leaving it to guess model keys.
