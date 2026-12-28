@@ -654,9 +654,11 @@ description, skill, and README say so, and the panel never deletes.
 1. Should `bot_update` accept `modelKey` / `thinkingLevel` changes? That
    would require host session configuration and has cost/permission
    implications; left out until a user need is demonstrated.
-2. Should `bot_update` notify the bot about a new role/persona (for example
-   a system-style `bot_send`), or stay metadata-only? v0.2 stays
-   metadata-only; persona re-injection is step 05.
+2. ~~Should `bot_update` notify the bot about a new role/persona?~~
+   Resolved in step 05: it stays metadata-only; the session-context
+   reminder carries the new identity from the bot's next context window,
+   and the lead uses `bot_send` for an immediate change
+   ([05-persona-memory.md](05-persona-memory.md) §6.3).
 3. ~~Should `bot_remove` with `deleteSession: false` refuse while the bot
    is running, or auto-cancel first?~~ Resolved in v0.3.0: refuse with
    `BOT_RUNNING` on both paths (working check in section 5.2 step 2); never auto-cancel, because

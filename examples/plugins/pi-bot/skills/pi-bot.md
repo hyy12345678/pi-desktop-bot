@@ -65,6 +65,9 @@ Avoid it for:
    - The bot's session title is renamed by default (`syncSessionTitle: true`);
      pass `syncSessionTitle: false` to update metadata only.
    - If the bot's session is gone, the tool fails with `BOT_SESSION_MISSING`.
+   - The bot sees a new name, role, or persona from its next context window
+     (after its next compaction). If it must act on the change now, also
+     tell it with `plugin_local_pi_bot_bot_send`.
 7. Remove a bot with `plugin_local_pi_bot_bot_remove`:
    - By default the bot's session is kept as a normal session; the name and
      team slot are freed. The bot's persona and team link cannot be
@@ -94,6 +97,10 @@ Avoid it for:
 - `available: null` means the bot's session could not be checked right now
   (see `liveError`). Do not remove the bot for that; retry `bot_list` or
   `bot_status` later.
+- Each bot's name, role, persona, and team rules are restored into its model
+  context after every compaction (as untrusted reference data, at most about
+  4 KB; a longer persona keeps its beginning). Put the most important
+  standing instructions first.
 - If the team store cannot be read or was written by a newer plugin version,
   the bot tools fail with `BOT_STORE_UNREADABLE` or
   `BOT_STORE_UNSUPPORTED_VERSION`. Tell the user instead of retrying; do not

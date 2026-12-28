@@ -18,6 +18,9 @@ back to the lead through session collaboration.
   - `bot_result` — read the result of a dispatch or turn
   - `bot_cancel` — cancel a bot's running task while keeping its session
 - **Skill** `PI Bot Team` — tells the agent when and how to use the team
+- **Session context** — restores each bot's name, role, persona, and team
+  rules into its model context after every compaction, so long-running bots
+  keep their identity
 - **View** `Bot team` — a session-scoped sidebar page that shows each bot's
   status and session permission mode, lets you open the bot's session, stop
   its running task, or remove an idle bot from the team (two-step confirm;
@@ -33,6 +36,12 @@ your local plugin sources.
 ## Permissions
 
 - `agent.tool.register` — register the eight bot tools
+- `agent.modelContext` — supply the persona reminder through
+  `onSessionContext`. The plugin answers only for its own bot sessions and
+  only from its own team records; the host never shows it prompts,
+  messages, or transcripts. The reminder reaches the model as untrusted
+  reference data of at most 4,096 bytes. Upgrading from 0.3.0 asks you to
+  approve this added permission.
 - `desktop.control` — call the host's `session/collaboration/*` operations,
   `session/rename`, `session/delete` (only when `bot_remove` passes
   `deleteSession: true`, confirmed by the user), and, from the team panel,
@@ -80,6 +89,10 @@ your local plugin sources.
   host to delete it. Running bots must be cancelled first in both cases.
 - Removing a bot cannot be undone from the plugin: its persona and team link
   are lost, and a new bot always gets a new session.
+- The persona reminder is capped at about 4 KB; a longer persona keeps its
+  beginning after compaction (the full text stays in the bot's first
+  message). `bot_update` changes reach the bot from its next context
+  window.
 - `modelKey` must name a model enabled for AI delegation in model settings;
   omitting it inherits the configured subagent model.
 - The bot tools are hidden in Plan and Goal modes because they have no

@@ -33,6 +33,17 @@ function codedError(code, message) {
   return Object.assign(new Error(message), { code });
 }
 
+/** Read pi-bot's frozen session context through the runtime's real provider path. */
+function sessionContextProvider(runtime) {
+  return runtime.modelContextProviders(() => true, "sessionContext").find((entry) => entry.pluginId === PLUGIN_ID);
+}
+async function readSessionContext(runtime, sessionId, reason = "after_compaction") {
+  const provider = sessionContextProvider(runtime);
+  assert.ok(provider, "pi-bot is a session context provider");
+  return provider.read({ sessionId, turnId: "turn-ctx", reason }, new AbortController().signal);
+}
+const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+
 function defaultHandler() {
   const handler = async (input) => {
     const payload = input.args[0];
@@ -174,7 +185,8 @@ async function fixture(t, options = {}) {
 test("manifest declares the pi-bot tools, skill, and team view", async (t) => {
   const { runtime, tool, invoke } = await fixture(t);
   assert.equal(PLUGIN_ID, "local.pi-bot");
-  assert.deepEqual(MANIFEST.permissions, ["agent.tool.register", "desktop.control", "ui.view"]);
+  assert.deepEqual(MANIFEST.permissions, ["agent.tool.register", "agent.modelContext", "desktop.control", "ui.view"]);
+  assert.equal(MANIFEST.contributes.sessionContext, true);
   assert.deepEqual(
     MANIFEST.contributes.agentTools.map((entry) => entry.name),
     ["bot_create", "bot_list", "bot_send", "bot_status", "bot_result", "bot_cancel", "bot_update", "bot_remove"],
@@ -1629,6 +1641,71 @@ test("the team panel cleans up a bot whose session no longer exists", async (t) 
   assert.equal(removed.sessionOutcome, "kept");
   assert.deepEqual(readStore().bots, []);
   assert.deepEqual(control.consents, []);
+});
+
+test("bot sessions get a persona reminder through session context that survives compaction", async (t) => {
+  const { runtime, tool } = await fixture(t);
+  const provider = sessionContextProvider(runtime);
+  assert.ok(provider);
+  assert.equal(provider.key, "pi-bot.persona.v1");
+  const created = await tool("bot_create").execute(
+    { name: "Researcher", role: "Finds facts", persona: "Always cite two sources." },
+    LEAD,
+  );
+
+  for (const reason of ["initial", "after_compaction"]) {
+    const text = await readSessionContext(runtime, created.bot.sessionId, reason);
+    assert.match(text, /^PI Bot Team record for this session/);
+    assert.match(text, /You are "Researcher", a persistent specialist bot on a lead agent's team\./);
+    assert.match(text, /Your role: Finds facts/);
+    assert.match(text, /Standing instructions from the lead:\nAlways cite two sources\./);
+    assert.match(text, /Team rules: do only work the lead assigns/);
+  }
+  assert.equal(await readSessionContext(runtime, "lead-1"), undefined, "the lead gets no bot reminder");
+  assert.equal(await readSessionContext(runtime, "unrelated-session"), undefined);
+
+  await tool("bot_update").execute({ bot: "Researcher", name: "Analyst", persona: "" }, LEAD);
+  const updated = await readSessionContext(runtime, created.bot.sessionId);
+  assert.match(updated, /You are "Analyst"/);
+  assert.doesNotMatch(updated, /Standing instructions/, "an empty persona omits the section");
+
+  await tool("bot_remove").execute({ bot: "Analyst" }, LEAD);
+  assert.equal(await readSessionContext(runtime, created.bot.sessionId), undefined, "a removed bot gets no reminder");
+});
+
+test("the persona reminder stays within the host byte cap without splitting characters", async (t) => {
+  const { runtime, tool } = await fixture(t);
+  const marker = " … [persona truncated; the full text is in this session's first message]";
+  const cases = [
+    ["Wide", "研".repeat(4000)],
+    ["Emoji", "😀".repeat(2000)],
+    ["Ascii", "a".repeat(4000)],
+  ];
+  for (const [name, persona] of cases) {
+    const created = await tool("bot_create").execute({ name, role: "Works", persona }, LEAD);
+    const text = await readSessionContext(runtime, created.bot.sessionId);
+    const bytes = Buffer.byteLength(text, "utf8");
+    assert.ok(bytes <= 4000, `${name}: ${bytes} bytes`);
+    assert.equal(text.includes("\uFFFD"), false, `${name}: no replacement character`);
+    assert.equal(LONE_SURROGATE.test(text), false, `${name}: no split surrogate pair`);
+    assert.match(text, /Team rules: /, `${name}: rules survive truncation`);
+    if (Buffer.byteLength(persona, "utf8") > 3000) {
+      assert.ok(text.includes(`${marker}\nTeam rules:`), `${name}: truncation is marked`);
+    }
+  }
+});
+
+test("a degraded store gives no persona reminder", async (t) => {
+  const { runtime } = await fixture(t, {
+    prepare: ({ storeDir, storeFile }) => {
+      mkdirSync(storeDir, { recursive: true });
+      writeFileSync(storeFile, JSON.stringify({
+        version: 2,
+        bots: [{ id: "bot-future-1", name: "Researcher", role: "Finds things", ownerSessionId: "lead-1", sessionId: "bot-session-1" }],
+      }));
+    },
+  });
+  assert.equal(await readSessionContext(runtime, "bot-session-1"), undefined);
 });
 
 test("a team store from a newer plugin version is left untouched in read-only mode", async (t) => {

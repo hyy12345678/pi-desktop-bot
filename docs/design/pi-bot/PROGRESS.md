@@ -6,7 +6,7 @@
   `../pi-desktop-bot-worktrees/pi-bot-plugin` on macOS)
 - Remote: pushed to `origin/feat/pi-bot-plugin` (head `73cdd3ab8`); no PR yet
 - Base: `origin/main` (`c727cbef3`)
-- Phase: steps 01–04 done (v0.3.0 committed locally, not pushed); step 05 in progress; steps 06–07 not started
+- Phase: steps 01–05 done (v0.4.0 committed locally, not pushed); steps 06–07 not started
 - Last updated: after implementing step 04 (v0.3.0)
 
 ## Step status
@@ -17,16 +17,18 @@
 | 02 | [02-contracts.md](02-contracts.md) | Done (Draft for review, synced to v0.3.0) | Tool schemas, limits, result shapes, error mapping, panel channels, idempotency/delivery, store format, host mapping, known drift |
 | 03 | [03-lifecycle.md](03-lifecycle.md) | Implemented + verified (v0.2.0) + real-host smoke; amended in v0.3.0 | `bot_update`, `bot_remove`, deleted-session reconciliation, store versioning/downgrade protection, Auto-mode creation policy; headless real-host/PluginRuntime validation passed; v0.3.0 adds the `bot_remove` working check and corrects `available` semantics |
 | 04 | [04-team-ui.md](04-team-ui.md) | Implemented + verified (v0.3.0) | Degraded-store display, read-only permission-mode label (app copy, cached `session/list`), missing-session cleanup, two-step panel remove (session kept, refused while running), roster cap 16, i18n, `bot_list` availability fix; no event-driven roster |
-| 05 | `05-persona-memory.md` | Not started | Persona durability after compaction; Session Expert evaluation |
+| 05 | [05-persona-memory.md](05-persona-memory.md) | Implemented + verified (v0.4.0) | Session-context persona reminder per context window (`agent.modelContext`, key `pi-bot.persona.v1`, ≤ 4,000 bytes); Session Expert and per-send prefix rejected; `bot_update` stays metadata-only |
 | 06 | `06-distribution.md` | Not started | Packaging/installation story and discoverability |
 | 07 | `07-validation.md` | Not started | Real-app acceptance scenarios, evidence reuse, release checklist |
 
 ## Implementation baseline
 
-- Plugin: `examples/plugins/pi-bot/` — `manifest.json` (v0.3.0, id
-  `local.pi-bot`, eight agent tools), `main.js` (four panel channels),
+- Plugin: `examples/plugins/pi-bot/` — `manifest.json` (v0.4.0, id
+  `local.pi-bot`, eight agent tools, `sessionContext`), `main.js` (four
+  panel channels, `onSessionContext`),
   `skills/pi-bot.md`, `views/team.html`, `README.md`.
-- Tests: `apps/desktop/test/plugin-pi-bot.test.mjs` (47 tests).
+- Tests: `apps/desktop/test/plugin-pi-bot.test.mjs` (50 tests);
+  `scripts/e2e-pi-bot.mjs` (10 real-host steps).
 - Registration: `examples/plugins/README.md` pi-bot section.
 - Shared contract: `delivery?` added to
   `packages/shared/src/session-collaboration.ts`
@@ -53,6 +55,9 @@
 | `tsc --noEmit` for `packages/shared` | Passing | Step 04 (`delivery` type) |
 | `node scripts/check-architecture.mjs` · `biome lint` | Passing | Step 04 |
 | `node scripts/e2e-pi-bot.mjs` (headless real host-core + real PluginRuntime, committed) | 9/9 passing | v0.3.0 at `8918b64e7`, macOS; see evidence block below |
+| `node --test apps/desktop/test/plugin-pi-bot.test.mjs` | 50/50 passing | Step 05 (v0.4.0), macOS |
+| `node scripts/e2e-pi-bot.mjs` | 10/10 passing | Step 05 (v0.4.0), macOS, adds `PI-BOT-persona-session-context` |
+| `node --test apps/desktop/test/frozen-plugin-context.test.mjs` (host replay guarantee) | 7/7 passing | Step 05 |
 
 Reuse rule: do not repeat a validation whose code and fixtures are unchanged;
 cite the recorded result instead. Add new tests at the lowest level that
@@ -201,13 +206,15 @@ not a plugin defect.
 2. Cross-session team library (deferred until per-session model validated).
 3. ~~Auto-mode creation policy (step 03)~~ — resolved in
    [03-lifecycle.md](03-lifecycle.md) §8 (no hard enforcement in v0.2).
-4. Persona durability under compaction (step 05).
+4. ~~Persona durability under compaction (step 05)~~ — resolved in
+   [05-persona-memory.md](05-persona-memory.md).
 
 ## New open items from step 03
 
 - Whether `bot_update` should also change `modelKey` / `thinkingLevel`.
-- Whether `bot_update` should notify the bot about a new role/persona
-  (persona re-injection is step 05).
+- ~~Whether `bot_update` should notify the bot about a new role/persona~~ —
+  resolved in step 05: metadata-only; the reminder applies from the next
+  context window.
 - ~~Whether `bot_remove` with `deleteSession: false` should refuse or
   auto-cancel while the bot is running~~ — resolved in v0.3.0: refuse with
   `BOT_RUNNING` on both paths, never auto-cancel (`03-lifecycle.md` §5.2).
@@ -323,8 +330,9 @@ DOM level. Next:
    handoff to Windows is deferred).
 2. Done: `scripts/e2e-pi-bot.mjs` passed 9/9 against a real host-core on
    macOS (evidence above). Re-run it on Windows after a handoff.
-3. Steps 05 (persona durability), 06 (distribution, orphaned teams, create
-   idempotency), and 07 (real-app acceptance inside Electron).
+3. Done: step 05 (v0.4.0), see [05-persona-memory.md](05-persona-memory.md).
+4. Step 06 (distribution, orphaned teams, create idempotency) and step 07
+   (real-app acceptance inside Electron, including one live compaction).
 
 Residual gaps, not blocking step 04:
 - `version < STORE_VERSION` migration chain not implemented (no older
@@ -381,3 +389,8 @@ Residual gaps, not blocking step 04:
 - Real-host E2E: added `scripts/e2e-pi-bot.mjs` and `test:e2e:pi-bot`;
   9/9 passing on macOS against host-core built with stable Rust. Recorded
   the pnpm-in-worktree shim hazard and the Windows run commands.
+- Step 05 (v0.4.0): `05-persona-memory.md`; `onSessionContext` persona
+  reminder with key `pi-bot.persona.v1`, 4,000-byte bound and code-point
+  truncation; `agent.modelContext` permission and `sessionContext`
+  contribution; `bot_update` description, skill, and README; 50/50 plugin
+  tests, 10/10 real-host E2E; 01/02/03 synced.

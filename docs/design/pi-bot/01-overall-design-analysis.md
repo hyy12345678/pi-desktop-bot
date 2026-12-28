@@ -3,8 +3,8 @@
 - Status: Draft for review
 - Scope: product positioning, capability boundaries, architecture, data
   ownership, security, roadmap
-- Implementation baseline: `examples/plugins/pi-bot/` (v0.3.0 on branch
-  `feat/pi-bot-plugin`; steps 03 and 04 implemented)
+- Implementation baseline: `examples/plugins/pi-bot/` (v0.4.0 on branch
+  `feat/pi-bot-plugin`; steps 03–05 implemented)
 - Related design index: [README.md](README.md)
 
 ## 1. Summary
@@ -230,11 +230,15 @@ Options considered:
 | A. Bootstrap prompt (v1) | Persona and role are included in the first task that spawns the bot | Zero host changes; simple; appears in history | Depends on context retention; compaction may erode it |
 | B. Per-send prefix | Re-attach a compact persona block to every dispatched message | Survives compaction | Extra tokens; transcript noise; not applied when the user chats directly |
 | C. Session Expert-backed bot | Host owns standing instructions and private tools | Native durable identity | `spawn` currently has no expert parameter; expert is locked at draft time; needs host support and likely an ADR |
+| D. Session-context reminder (v0.4.0) | `onSessionContext` returns the bot's identity per context window; the host replays it | Survives compaction and restore; plugin-only | Untrusted reference data, not a system instruction; 4,096-byte cap; one high-risk permission |
 
-Decision for v1: option A. Option B is a fallback if real usage shows persona
-drift after compaction. Option C is the preferred long-term direction once the
-host exposes an expert-capable spawn path. Memory in v1 is the bot session
-history itself; the plugin keeps no shadow memory.
+Decision: v0.1–v0.3 used option A. Step 05 showed from the compaction spec
+that A loses the persona after the first compaction and adopted option D
+([05-persona-memory.md](05-persona-memory.md)); A stays as the full-text
+record in the session's first message. B is rejected. A host-owned
+instruction slot (C or a spawn field) remains the path if D's authority
+proves insufficient. Memory is the bot session history itself; the plugin
+keeps no shadow memory.
 
 ### 6.5 Result delivery
 
@@ -343,7 +347,7 @@ by the lead agent do not double-enqueue.
 | 02 | [02-contracts.md](02-contracts.md) | Detailed tool schemas, error codes, panel protocol, idempotency rules |
 | 03 | [03-lifecycle.md](03-lifecycle.md) | Bot rename/update/remove, deleted-session reconciliation, store versioning and degraded modes (implemented, v0.2.0) |
 | 04 | [04-team-ui.md](04-team-ui.md) | Degraded-store and missing-session states, stored permission-mode label, panel remove, roster cap 16, i18n, `bot_list` availability fix, `bot_remove` working check; event-driven roster dropped (no host event), completion notices decided (implemented, v0.3.0) |
-| 05 | `05-persona-memory.md` | Persona durability after compaction; evaluate Session Expert path and ADR need |
+| 05 | [05-persona-memory.md](05-persona-memory.md) | Persona durability after compaction via the session-context reminder; Session Expert path evaluated and rejected for per-bot personas (implemented, v0.4.0) |
 | 06 | `06-distribution.md` | Installation/packaging story and discoverability in PI-Desktop |
 | 07 | `07-validation.md` | Real-app acceptance scenarios, evidence reuse, release checklist |
 
@@ -366,8 +370,11 @@ for a step land with that step's tests and link back to the document.
    descriptions, and README state that bots inherit the lead's permission
    mode including Auto, and step 04 surfaces it read-only in the panel.
    Revisit only with a host-side capability.
-4. **Persona durability**: confirm with real usage whether compaction erodes
-   the bootstrap persona before adding per-send prefixes.
+4. **Persona durability**: **Resolved in step 05**
+   ([05-persona-memory.md](05-persona-memory.md)): the compaction spec drops
+   the bootstrap message, so v0.4.0 restores the identity through the
+   session-context reminder. Revisit a host-owned instruction slot only if
+   real use shows drift despite the reminder.
 
 ## 14. References
 

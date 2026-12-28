@@ -19,6 +19,15 @@ const MAX_ROSTER_ENTRIES = MAX_BOTS_PER_OWNER;
 const MODE_CACHE_MS = 60_000;
 // Collaboration statuses in which the bot still has work in flight.
 const WORKING_STATUSES = new Set(["running", "queued", "waiting_permission"]);
+// Session-context read policy. Stable across restarts and content edits (the
+// host freezes snapshots per context window); change the suffix only when the
+// reminder's format or scope changes.
+const SESSION_CONTEXT_KEY = "pi-bot.persona.v1";
+// The host rejects session context above 4,096 UTF-8 bytes; keep a margin.
+const REMINDER_MAX_BYTES = 4000;
+const PERSONA_TRUNCATION_MARKER = " … [persona truncated; the full text is in this session's first message]";
+const TEAM_RULES =
+  "Team rules: do only work the lead assigns through bot messages; do not create, message, list, or manage other bots; finish each task with a short, self-contained report.";
 const LIMITS = {
   name: 48,
   role: 80,
@@ -387,6 +396,43 @@ function buildBootstrapPrompt({ name, role, persona, initialTask }) {
     lines.push("", "No task has been assigned yet. Briefly confirm your name and role, then wait for the lead to send work.");
   }
   return lines.join("\n");
+}
+
+function utf8Bytes(text) {
+  return Buffer.byteLength(text, "utf8");
+}
+
+/** Cut at a code-point boundary so the result stays within `maxBytes`. */
+function truncateUtf8(text, maxBytes, marker) {
+  if (utf8Bytes(text) <= maxBytes) return text;
+  const budget = Math.max(0, maxBytes - utf8Bytes(marker));
+  let used = 0;
+  let kept = "";
+  for (const char of text) {
+    const size = utf8Bytes(char);
+    if (used + size > budget) break;
+    kept += char;
+    used += size;
+  }
+  return kept + marker;
+}
+
+/**
+ * Identity reminder the host replays into the bot's model context for every
+ * context window, so compaction cannot drop who the bot is. Bounded to
+ * REMINDER_MAX_BYTES; only the persona is ever truncated.
+ */
+function buildPersonaReminder(bot) {
+  const head = [
+    "PI Bot Team record for this session, kept by the lead's team:",
+    `You are "${bot.name}", a persistent specialist bot on a lead agent's team.`,
+    `Your role: ${bot.role}`,
+  ];
+  if (!bot.persona) return [...head, TEAM_RULES].join("\n");
+  const label = "Standing instructions from the lead:";
+  const fixedBytes = utf8Bytes([...head, label, "", TEAM_RULES].join("\n"));
+  const persona = truncateUtf8(bot.persona, REMINDER_MAX_BYTES - fixedBytes, PERSONA_TRUNCATION_MARKER);
+  return [...head, label, persona, TEAM_RULES].join("\n");
 }
 
 // ---------------------------------------------------------------------------
@@ -965,7 +1011,7 @@ const TOOL_SPECS = [
     name: "bot_update",
     risk: "medium",
     description:
-      "Update a bot's name, role, or persona in this team. Metadata only: it does not message the bot and does not change its session, model, or permissions. Renames the bot session title unless syncSessionTitle is false.",
+      "Update a bot's name, role, or persona in this team. Metadata only: it does not message the bot and does not change its session, model, or permissions. The bot sees the change from its next context window (after compaction); bot_send the change if it must act on it now. Renames the bot session title unless syncSessionTitle is false.",
     schema: {
       type: "object",
       properties: {
@@ -1011,6 +1057,29 @@ async function onLoad() {
       execute: spec.execute,
     });
   }
+  // Hosts without session context keep working; bots then rely on their
+  // bootstrap message alone, as in v0.3.0.
+  if (typeof pi.agent.setSessionContext === "function") {
+    try {
+      await pi.agent.setSessionContext(SESSION_CONTEXT_KEY);
+    } catch (error) {
+      console.error("[pi-bot] Session context is unavailable; bot personas will not survive compaction", describeError(error));
+    }
+  }
+}
+
+/**
+ * `agent.sessionContext` hook: the host asks once per context window
+ * (`reason: "initial" | "after_compaction"`) and replays the answer, so a bot
+ * keeps its identity after compaction and restore. Only bot sessions get text.
+ */
+async function onSessionContext(input, context) {
+  await ensureLoaded();
+  if (storeMode !== "ready" || context?.signal?.aborted) return undefined;
+  const sessionId = typeof input?.sessionId === "string" ? input.sessionId : "";
+  const bot = sessionId ? state.bots.find((candidate) => candidate.sessionId === sessionId) : undefined;
+  if (!bot) return undefined;
+  return { text: buildPersonaReminder(bot) };
 }
 
 async function onUnload() {
@@ -1231,4 +1300,5 @@ module.exports = {
   onLoad,
   onUnload,
   onPanelInvoke,
+  onSessionContext,
 };

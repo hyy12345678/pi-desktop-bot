@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "local.pi-bot",
   "name": "PI Bot Team",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Give the lead agent a team of persistent specialist bots: each bot keeps its own session, receives tasks through tools, and can be watched from a team panel.",
   "main": "main.js",
   "engines": {
@@ -10,6 +10,7 @@
   },
   "permissions": [
     "agent.tool.register",
+    "agent.modelContext",
     "desktop.control",
     "ui.view"
   ],
@@ -17,6 +18,7 @@
     "onStartup"
   ],
   "contributes": {
+    "sessionContext": true,
     "skills": [
       "./skills/pi-bot.md"
     ],
@@ -105,7 +107,7 @@
       },
       {
         "name": "bot_update",
-        "description": "Update a bot's name, role, or persona in this team. Metadata only: it does not message the bot and does not change its session, model, or permissions. Renames the bot session title unless syncSessionTitle is false.",
+        "description": "Update a bot's name, role, or persona in this team. Metadata only: it does not message the bot and does not change its session, model, or permissions. The bot sees the change from its next context window (after compaction); bot_send the change if it must act on it now. Renames the bot session title unless syncSessionTitle is false.",
         "risk": "medium",
         "schema": {
           "type": "object",

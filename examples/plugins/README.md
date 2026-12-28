@@ -108,7 +108,8 @@ agent tools (`bot_create`, `bot_list`, `bot_update`, `bot_remove`, `bot_send`,
 `bot_status`, `bot_result`, `bot_cancel`) backed by the session collaboration
 API and a persistent `bots.json` store. A sidebar view shows the active
 session's team with each bot's permission mode and can open, stop, or remove
-bots (the session is kept).
+bots (the session is kept). Each bot's identity is restored into its model
+context after compaction through the session-context hook.
 
 Covered by `apps/desktop/test/plugin-pi-bot.test.mjs`.
 

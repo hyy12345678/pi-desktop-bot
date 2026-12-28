@@ -196,7 +196,7 @@ try {
   let researcher;
   let reviewer;
   await step("PI-BOT-create-real-spawn", async () => {
-    assert.equal(manifest.version, "0.3.0");
+    assert.equal(manifest.version, "0.4.0");
     researcher = await tool("bot_create").execute({ name: "Researcher", role: "Finds facts", initialTask: "Find one fact." }, LEAD);
     reviewer = await tool("bot_create").execute({ name: "Reviewer", role: "Reviews findings" }, LEAD);
     const sessions = (await host.call("session.list")).sessions;
@@ -204,6 +204,20 @@ try {
     assert.ok(botSession, "the bot session exists in the host");
     assert.equal(botSession.permissionMode, "accept-edits", "spawn copies the lead's stored mode");
     return `sessions ${researcher.bot.sessionId}, ${reviewer.bot.sessionId}`;
+  });
+
+  await step("PI-BOT-persona-session-context", async () => {
+    const provider = runtime.modelContextProviders(() => true, "sessionContext").find((entry) => entry.pluginId === PLUGIN_ID);
+    assert.ok(provider, "pi-bot registered a session context provider");
+    assert.equal(provider.key, "pi-bot.persona.v1");
+    const read = (sessionId) =>
+      provider.read({ sessionId, turnId: randomUUID(), reason: "after_compaction" }, new AbortController().signal);
+    const text = await read(researcher.bot.sessionId);
+    assert.match(text, /You are "Researcher"/);
+    assert.match(text, /Your role: Finds facts/);
+    assert.ok(Buffer.byteLength(text, "utf8") <= 4000);
+    assert.equal(await read(lead.id), undefined, "the lead gets no bot reminder");
+    return `${Buffer.byteLength(text, "utf8")} bytes`;
   });
 
   await step("PI-BOT-roster-permission-mode-from-real-session-list", async () => {

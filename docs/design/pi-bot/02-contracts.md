@@ -1,7 +1,7 @@
 # PI Bot Team — Tool, Error, Panel, and Persistence Contracts
 
-- Status: Draft for review (synced to implementation v0.3.0)
-- Scope: the observable contract of `examples/plugins/pi-bot` v0.3.0 — eight
+- Status: Draft for review (synced to implementation v0.4.0)
+- Scope: the observable contract of `examples/plugins/pi-bot` v0.4.0 — eight
   agent tools, error mapping, team panel channels, idempotency and delivery
   rules, store versioning and degraded modes, and the plugin-local store
 - Implementation baseline: `examples/plugins/pi-bot/main.js` and
@@ -9,7 +9,8 @@
   `feat/pi-bot-plugin`
 - Lifecycle design that added the v0.2 surface:
   [03-lifecycle.md](03-lifecycle.md); team UI design that added the v0.3
-  surface: [04-team-ui.md](04-team-ui.md)
+  surface: [04-team-ui.md](04-team-ui.md); persona durability design that
+  added the v0.4 session context: [05-persona-memory.md](05-persona-memory.md)
 - Related design index: [README.md](README.md)
 - Previous step:
   [01-overall-design-analysis.md](01-overall-design-analysis.md)
@@ -30,6 +31,9 @@ The plugin has three contract surfaces:
    `pi-bot.stop`, `pi-bot.remove`, invoked through
    `window.pluginBridge.invoke`.
 3. **Plugin-local persistence** — `bots.json` under the plugin data directory.
+4. **Session context** (v0.4.0) — `onSessionContext`, the persona reminder
+   the host replays into each bot session's model context per context
+   window (§7.6).
 
 Everything else (session creation, message delivery, permissions, turn
 status, session rename/delete) remains owned by PI-Desktop host-core and
@@ -457,6 +461,9 @@ but keeps the bot session and the team record; removing the record is
 Changes a bot's team identity (`name`, `role`, `persona`) in the store and,
 by default, renames its host session title to match. Metadata only: it does
 not message the bot and does not change its session, model, or permissions.
+Since v0.4.0 the new identity reaches the bot's model context at its next
+context window through the session-context reminder (§7.6); the lead uses
+`bot_send` when the bot must act on it immediately.
 
 Inputs:
 
@@ -858,6 +865,33 @@ host handles before `onPanelInvoke`.
   then follows `app.getAppearance().locale` and `appearance:changed`. There
   is no `localStorage` language key and no picker.
 
+### 7.6 Session context: `onSessionContext` (v0.4.0)
+
+Not a panel channel; a host hook. Declared by `contributes.sessionContext:
+true` and the `agent.modelContext` permission.
+
+- Registration: `onLoad` calls `pi.agent.setSessionContext("pi-bot.persona.v1")`
+  when the function exists; a failure is logged and tools keep working.
+  The key is constant and never cleared on unload, so restarts reuse saved
+  snapshots; its suffix changes only with the reminder's format or scope.
+- Input: `{ sessionId, turnId, projectId?, modelKey?, reason }` with
+  `reason: "initial" | "after_compaction"`; `{ signal }`.
+- Behaviour: `await ensureLoaded()`; return nothing when the store is
+  degraded, the signal is aborted, or `sessionId` is not a stored bot's
+  session. Otherwise return `{ text }`:
+  - a fixed header, `You are "<name>", ...`, `Your role: <role>`;
+  - `Standing instructions from the lead:` plus the persona, only when the
+    persona is non-empty;
+  - the fixed team rules line.
+- Bound: at most 4,000 UTF-8 bytes (host cap 4,096). Only the persona is
+  truncated, at a code-point boundary, ending with `… [persona truncated;
+  the full text is in this session's first message]`.
+- Host handling (not plugin-owned): asked once per session context window,
+  250 ms deadline, at most eight providers, snapshot persisted and replayed
+  on restore, delivered as `<plugin-context source="local.pi-bot"
+  trust="untrusted">` on the outgoing user message
+  ([05-persona-memory.md](05-persona-memory.md) §4).
+
 ## 8. Store format, recovery, and consistency
 
 Location: `<desktopDataDir>/plugins/data/local.pi-bot/bots.json` (plugin data
@@ -1011,6 +1045,8 @@ Write rules:
 | `pi-bot.open-session` | `session/open` | `[bot.sessionId]` | Host result returned directly |
 | `pi-bot.stop` | `session/collaboration/cancel` | `sessionId` (no message id) | Returned as `cancel` |
 | `pi-bot.remove` | `session/collaboration/status` (working check) | `{ sessionId }` | working status → `BOT_RUNNING`; `NOT_FOUND` → continue; no session mutation |
+| `onLoad` | `agent.setSessionContext` (plugin host API) | `"pi-bot.persona.v1"` | `{ ok: true }`; failure logged, tools unaffected |
+| `onSessionContext` | host calls `agent.sessionContext` | `{ sessionId, turnId, reason, ... }` | `{ text }` for bot sessions, nothing otherwise (§7.6) |
 
 Contract notes from the host side:
 
@@ -1046,7 +1082,7 @@ Contract notes from the host side:
 
 ## 11. Known limitations, drift, and open questions
 
-Limitations and observed behaviour in v0.3:
+Limitations and observed behaviour in v0.4:
 
 1. **Initial task completion is silent** (decided, 04 §4.7): `bot_create`
    always spawns with `notifyOnCompletion: false`, so the first dispatch
@@ -1079,9 +1115,11 @@ Limitations and observed behaviour in v0.3:
    limits may use Unicode scalar or byte counts. Very long or astral-plane
    text near a limit can be accepted by the schema and still rejected by the
    host.
-8. **Persona durability is unverified**: persona is only in the bootstrap
-   prompt and is not re-injected when the bot session is compacted
-   (step 05).
+8. **Persona authority after compaction**: since v0.4.0 the reminder
+   restores name, role, persona (first ~3.5 KB), and team rules every
+   context window, but the host frames it as untrusted reference data, not
+   a system instruction; persona edits apply from the next window (§7.6,
+   05 §9).
 9. **Panel field convention**: `pi-bot.roster` takes the lead session id;
    `pi-bot.open-session` and `pi-bot.remove` take
    `{ sessionId: bot, ownerSessionId: lead }`; `pi-bot.stop` keeps its
@@ -1116,14 +1154,15 @@ Open questions for later steps:
 - Should create accept a caller-provided idempotency key, or should the
   plugin recover orphaned created sessions through `list`? (step 06)
 - When store version 2 is introduced, what is the first migration case?
-- Persona durability under compaction (step 05).
 
 ## 12. Verification status
 
-- Code baseline: plugin v0.3.0, eight agent tools, four panel channels,
-  store version 1 with degraded modes and write-time snapshots; all
-  03-lifecycle and 04-team-ui behaviour is implemented on
+- Code baseline: plugin v0.4.0, eight agent tools, four panel channels,
+  the session-context hook, store version 1 with degraded modes and
+  write-time snapshots; all 03, 04, and 05 behaviour is implemented on
   `feat/pi-bot-plugin`.
+- v0.4.0 runs: plugin tests **50/50**, real-host E2E **10/10** (adds the
+  session-context step), host `frozen-plugin-context.test.mjs` 7/7.
 - v0.3.0 test run: `node --test apps/desktop/test/plugin-pi-bot.test.mjs` —
   **47/47 passing** (updated for the 16-entry roster, the `bot_list`
   status fallback, and the remove working check; new tests for running-bot
@@ -1167,7 +1206,7 @@ Open questions for later steps:
 
 ## 13. Next step
 
-Steps 03 (`c69feacf1`) and 04 (v0.3.0) are implemented. Steps 05 (persona
-durability and compaction), 06 (distribution, versioning, orphaned teams,
-create idempotency), and 07 (real-app acceptance) follow the roadmap in
+Steps 03 (`c69feacf1`), 04 (v0.3.0), and 05 (v0.4.0) are implemented.
+Steps 06 (distribution, versioning, orphaned teams, create idempotency) and
+07 (real-app acceptance, including a live compaction) follow the roadmap in
 `01-overall-design-analysis.md`.
