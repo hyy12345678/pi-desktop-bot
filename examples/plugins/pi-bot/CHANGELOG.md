@@ -2,6 +2,11 @@
 
 ## 0.5.0
 
+- The plugin id is now `io.github.hyy12345678.pi-bot` (was `local.pi-bot`)
+  for publishing. Tools are named `plugin_io_github_hyy12345678_pi_bot_*`.
+  A development install under the old id keeps its own team; see the README
+  to carry it over.
+- The package ships the LGPL-3.0 license.
 - The PI Bot Team skill now reaches the agent. Earlier versions declared it
   without `agent.prompt.inject`, so the host skipped it.
 - `bot_create` accepts `idempotencyKey`. Retrying with the same key returns

@@ -24,7 +24,7 @@
 ## Implementation baseline
 
 - Plugin: `examples/plugins/pi-bot/` — `manifest.json` (v0.5.0, id
-  `local.pi-bot`, eight agent tools, `sessionContext`), `main.js` (four
+  `io.github.hyy12345678.pi-bot` (was `local.pi-bot`), eight agent tools, `sessionContext`), `main.js` (four
   panel channels, `onSessionContext`, cleanup command), `CHANGELOG.md`,
   `skills/pi-bot.md`, `views/team.html`, `README.md`.
 - Tests: `apps/desktop/test/plugin-pi-bot.test.mjs` (54 tests);

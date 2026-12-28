@@ -7,7 +7,7 @@ back to the lead through session collaboration.
 
 ## What it adds
 
-- **Agent tools** (`plugin_local_pi_bot_*` prefix):
+- **Agent tools** (`plugin_io_github_hyy12345678_pi_bot_*` prefix):
   - `bot_create` — create a bot in this lead session's team, optionally with a
     first task; pass `idempotencyKey` so a retry returns the same bot
   - `bot_list` — list the team with live session status (`available: false`
@@ -109,8 +109,16 @@ your local plugin sources.
 - Requires PI-Desktop `>=0.25.2-beta.2` (the oldest tested host). Persona
   restoration needs a host with session context and is skipped otherwise.
 
+## Moving a development install from `local.pi-bot`
+
+Before 0.5.0 the plugin id was `local.pi-bot`. The host keys data by id, so
+the renamed plugin starts with an empty team. To keep an old team, quit
+PI-Desktop and copy `plugins/data/local.pi-bot/bots.json` to
+`plugins/data/io.github.hyy12345678.pi-bot/bots.json` inside the PI-Desktop
+data directory (the same relative path on macOS, Windows, and Linux), then
+start the app. The bot sessions themselves never moved.
+
 ## Release notes and license
 
-See [CHANGELOG.md](CHANGELOG.md). The plugin is part of this repository and
-is covered by its [license](../../../LICENSE) until it is published with its
-own.
+See [CHANGELOG.md](CHANGELOG.md). Licensed under the GNU Lesser General
+Public License v3.0; see [LICENSE](LICENSE).

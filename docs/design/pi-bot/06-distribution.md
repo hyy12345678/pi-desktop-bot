@@ -22,7 +22,8 @@
 
 - Uploading, tagging, or submitting anything to an external service; those
   are publisher actions (section 4.5).
-- Changing the plugin id or license in this step (section 7).
+- Data migration between plugin ids (section 7: only unpublished
+  development installs exist).
 - Automatic background garbage collection.
 - A store format change.
 
@@ -129,7 +130,7 @@ may work but are not claimed.
 
 ### 4.5 Release procedure (publisher actions, not run in this step)
 
-1. Decide the plugin id and license (section 7).
+1. Plugin id and license are decided (section 7).
 2. `node <devkit>/cli.js check examples/plugins/pi-bot` — no errors; the
    remaining warning lists the four high-risk permissions, which is
    expected.
@@ -172,14 +173,22 @@ cleanup removes the team of a really deleted lead and keeps its bot session.
 
 ## 7. Decisions left to the publisher
 
-- **Plugin id.** `local.pi-bot` follows the private-plugin convention.
-  `docs/plugin-development.md` asks for a reverse-domain id for published
-  plugins, for example `io.github.hyy12345678.pi-bot`. Changing it renames
-  the tool prefix (`plugin_local_pi_bot_*`), the data directory, grants,
-  and settings, so existing development installs start with an empty team.
-  It is cheapest before the first public release.
-- **License.** The plugin lives in an LGPL-3.0 repository. A published
-  package should carry its own license file; the choice is the publisher's.
+- **Plugin id — decided:** `io.github.hyy12345678.pi-bot` (reverse domain
+  of the publisher's GitHub Pages host, as `docs/plugin-development.md`
+  asks for published plugins). Tools become
+  `plugin_io_github_hyy12345678_pi_bot_*` (46 characters at most, under
+  the common 64-character tool-name limit). The data directory, grants,
+  settings, and host spawn ledger are keyed by the id, so an existing
+  `local.pi-bot` development install is a different plugin: its team is not
+  visible to the new id. No public release used the old id. The README
+  explains the manual copy of `bots.json` for a development install.
+  A plugin test now derives every tool name in the skill, README, and panel
+  from `manifest.id`, so a future rename cannot leave them stale.
+- **License — decided:** LGPL-3.0, the repository's license.
+  `examples/plugins/pi-bot/LICENSE` is a copy of the repository `LICENSE`
+  and ships in the package. The repository itself carries only the LGPL
+  text, not the GPL-3.0 text LGPL-3.0 builds on; adding it is a
+  repository-level change outside this plugin.
 - **Separate repository.** Publishing from this fork works now. A separate
   repository would decouple plugin releases from fork syncs but needs its
   own test harness against a host build.
@@ -202,7 +211,8 @@ cleanup removes the team of a really deleted lead and keeps its bot session.
 - `node --test apps/desktop/test/plugin-pi-bot.test.mjs`: 54/54 passing.
 - `node scripts/e2e-pi-bot.mjs`: 13/13 passing against a real host-core on
   macOS.
-- `pi-plugin check`: OK, `local.pi-bot@0.5.0`, no `skills-inert` warning;
+- `pi-plugin check`: OK, `io.github.hyy12345678.pi-bot@0.5.0`, no
+  `skills-inert` warning;
   `pi-plugin pack` produced a `.piplug` (not committed).
 - `node --check`, manifest JSON parse, `git diff --check`,
   `node scripts/check-architecture.mjs`, `biome lint` clean.

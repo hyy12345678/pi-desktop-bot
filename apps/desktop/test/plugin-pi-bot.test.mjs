@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import test from "node:test";
 
 register(new URL("./helpers/ts-import-hooks.mjs", import.meta.url));
+const { pluginToolName } = await import("@pi-desktop/plugin-sdk");
 const { PluginRuntime } = await import("../electron/main/plugin-runtime.ts");
 const hostEntry = fileURLToPath(new URL("../electron/main/plugin-host-process.mjs", import.meta.url));
 const PLUGIN_DIR = fileURLToPath(new URL("../../../examples/plugins/pi-bot/", import.meta.url)).replace(/[\\/]+$/, "");
@@ -192,7 +193,7 @@ async function fixture(t, options = {}) {
 
 test("manifest declares the pi-bot tools, skill, and team view", async (t) => {
   const { runtime, tool, invoke } = await fixture(t);
-  assert.equal(PLUGIN_ID, "local.pi-bot");
+  assert.equal(PLUGIN_ID, "io.github.hyy12345678.pi-bot");
   assert.deepEqual(MANIFEST.permissions, [
     "agent.tool.register",
     "agent.modelContext",
@@ -228,6 +229,20 @@ test("manifest declares the pi-bot tools, skill, and team view", async (t) => {
     code: "NOT_FOUND",
     message: "Unknown panel channel: pi-bot.unknown",
   });
+});
+
+test("the skill, README, and panel name the tools the host actually exposes", () => {
+  const tools = MANIFEST.contributes.agentTools.map((entry) => entry.name);
+  const exposed = new Set(tools.map((name) => pluginToolName(PLUGIN_ID, name)));
+  const prefix = pluginToolName(PLUGIN_ID, "");
+  for (const file of ["skills/pi-bot.md", "README.md", "views/team.html"]) {
+    const text = readFileSync(join(PLUGIN_DIR, file), "utf8");
+    const named = (text.match(/plugin_[A-Za-z0-9_]+/g) ?? []).filter((name) => name !== prefix);
+    for (const name of named) assert.ok(exposed.has(name), `${file} names ${name}, which the host does not expose`);
+    if (file !== "views/team.html") assert.ok(text.includes(prefix), `${file} uses the ${prefix} prefix`);
+  }
+  const skill = readFileSync(join(PLUGIN_DIR, "skills", "pi-bot.md"), "utf8");
+  for (const name of exposed) assert.ok(skill.includes(name), `the skill lists ${name}`);
 });
 
 test("bot_create spawns a durable bot session and records it on disk", async (t) => {

@@ -88,8 +88,11 @@ are therefore the binding input limits.
 - Tools are declared in the manifest with bare names (`bot_create`, ...) and
   registered in `onLoad` with the same bare names.
 - The runtime exposes them to the agent under the plugin namespace
-  `plugin_local_pi_bot_<tool>` (for example
-  `plugin_local_pi_bot_bot_create`). The panel hint uses the namespaced form.
+  `plugin_io_github_hyy12345678_pi_bot_<tool>` (for example
+  `plugin_io_github_hyy12345678_pi_bot_bot_create`; plugin id
+  `io.github.hyy12345678.pi-bot` since v0.5.0, `local.pi-bot` before). The
+  panel hint uses the namespaced form; a test ties the skill, README, and
+  panel names to `pluginToolName(manifest.id, tool)`.
 - Tool execution receives a context with the calling session; the plugin
   relies on `ctx.sessionId` to resolve the lead team. The host injects the
   source session, turn, plugin, and invocation identity; tool arguments
@@ -906,7 +909,7 @@ true` and the `agent.modelContext` permission.
   the full text is in this session's first message]`.
 - Host handling (not plugin-owned): asked once per session context window,
   250 ms deadline, at most eight providers, snapshot persisted and replayed
-  on restore, delivered as `<plugin-context source="local.pi-bot"
+  on restore, delivered as `<plugin-context source="io.github.hyy12345678.pi-bot"
   trust="untrusted">` on the outgoing user message
   ([05-persona-memory.md](05-persona-memory.md) §4).
 
@@ -932,7 +935,8 @@ removes records the user did not target one by one.
 
 ## 8. Store format, recovery, and consistency
 
-Location: `<desktopDataDir>/plugins/data/local.pi-bot/bots.json` (plugin data
+Location: `<desktopDataDir>/plugins/data/io.github.hyy12345678.pi-bot/bots.json`
+(`local.pi-bot` before v0.5.0; plugin data
 directory per the storage isolation spec). Written with `JSON.stringify`
 pretty-printed (2 spaces).
 

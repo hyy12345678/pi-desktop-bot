@@ -15,14 +15,14 @@ or specialized roles.
 
 Tool names are prefixed by the plugin id:
 
-- `plugin_local_pi_bot_bot_create` — create a bot (name, role, optional persona, optional first task, optional model/thinking level)
-- `plugin_local_pi_bot_bot_list` — list this team's bots with live status
-- `plugin_local_pi_bot_bot_update` — rename a bot, change its role or persona, and keep the session title in sync
-- `plugin_local_pi_bot_bot_remove` — remove a bot from the team (keeps its session unless `deleteSession: true`)
-- `plugin_local_pi_bot_bot_send` — send a task or follow-up message to a bot
-- `plugin_local_pi_bot_bot_status` — read what a bot is doing right now
-- `plugin_local_pi_bot_bot_result` — read the result of a dispatch or turn
-- `plugin_local_pi_bot_bot_cancel` — cancel a bot's running task (its session is kept)
+- `plugin_io_github_hyy12345678_pi_bot_bot_create` — create a bot (name, role, optional persona, optional first task, optional model/thinking level)
+- `plugin_io_github_hyy12345678_pi_bot_bot_list` — list this team's bots with live status
+- `plugin_io_github_hyy12345678_pi_bot_bot_update` — rename a bot, change its role or persona, and keep the session title in sync
+- `plugin_io_github_hyy12345678_pi_bot_bot_remove` — remove a bot from the team (keeps its session unless `deleteSession: true`)
+- `plugin_io_github_hyy12345678_pi_bot_bot_send` — send a task or follow-up message to a bot
+- `plugin_io_github_hyy12345678_pi_bot_bot_status` — read what a bot is doing right now
+- `plugin_io_github_hyy12345678_pi_bot_bot_result` — read the result of a dispatch or turn
+- `plugin_io_github_hyy12345678_pi_bot_bot_cancel` — cancel a bot's running task (its session is kept)
 
 Bots are looked up by name (case-insensitive) or id. A team belongs to the
 session that created it; bots cannot see or manage other bots.
@@ -42,9 +42,9 @@ Avoid it for:
 
 ## Workflow
 
-1. Check the existing team with `plugin_local_pi_bot_bot_list`; reuse a bot
+1. Check the existing team with `plugin_io_github_hyy12345678_pi_bot_bot_list`; reuse a bot
    instead of creating a duplicate.
-2. Create a bot with `plugin_local_pi_bot_bot_create`:
+2. Create a bot with `plugin_io_github_hyy12345678_pi_bot_bot_create`:
    - `name`: short and stable, e.g. `Researcher`
    - `role`: one line describing the responsibility
    - `persona`: standing style/instructions (optional)
@@ -55,25 +55,25 @@ Avoid it for:
      same settings: you get the same bot back (`replayed: true`) instead of
      a duplicate. `BOT_IDEMPOTENCY_CONFLICT` means the key was already used
      for different settings; pick a new key.
-3. Dispatch follow-up work with `plugin_local_pi_bot_bot_send`:
+3. Dispatch follow-up work with `plugin_io_github_hyy12345678_pi_bot_bot_send`:
    - `kind: "task"` (default) notifies you on completion by default
    - `delivery: "queue"` (default) or `"immediate"` for an urgent steer
    - Be explicit and self-contained in each message; the bot has its own memory
      but not the lead conversation.
 4. Track progress:
-   - `plugin_local_pi_bot_bot_status` for what a bot is doing now
-   - `plugin_local_pi_bot_bot_result` for a specific dispatch or turn result
-5. Stop work that is no longer needed with `plugin_local_pi_bot_bot_cancel`.
+   - `plugin_io_github_hyy12345678_pi_bot_bot_status` for what a bot is doing now
+   - `plugin_io_github_hyy12345678_pi_bot_bot_result` for a specific dispatch or turn result
+5. Stop work that is no longer needed with `plugin_io_github_hyy12345678_pi_bot_bot_cancel`.
    The bot session is kept for later tasks.
-6. Change a bot with `plugin_local_pi_bot_bot_update` (name, role, persona):
+6. Change a bot with `plugin_io_github_hyy12345678_pi_bot_bot_update` (name, role, persona):
    - Pass only the fields that change. An empty `persona: ""` clears it.
    - The bot's session title is renamed by default (`syncSessionTitle: true`);
      pass `syncSessionTitle: false` to update metadata only.
    - If the bot's session is gone, the tool fails with `BOT_SESSION_MISSING`.
    - The bot sees a new name, role, or persona from its next context window
      (after its next compaction). If it must act on the change now, also
-     tell it with `plugin_local_pi_bot_bot_send`.
-7. Remove a bot with `plugin_local_pi_bot_bot_remove`:
+     tell it with `plugin_io_github_hyy12345678_pi_bot_bot_send`.
+7. Remove a bot with `plugin_io_github_hyy12345678_pi_bot_bot_remove`:
    - By default the bot's session is kept as a normal session; the name and
      team slot are freed. The bot's persona and team link cannot be
      recovered, and a new bot always gets a new session.
@@ -81,7 +81,7 @@ Avoid it for:
      confirmation prompt. Do not set it unless the user asked to delete the
      session.
    - A bot that is running, queued, or waiting for approval cannot be removed
-     (`BOT_RUNNING`); cancel it with `plugin_local_pi_bot_bot_cancel` first.
+     (`BOT_RUNNING`); cancel it with `plugin_io_github_hyy12345678_pi_bot_bot_cancel` first.
    - `BOT_BUSY` means another update or removal of the same bot is still in
      progress; retry after it finishes.
 8. When reporting to the user, summarize what each bot did and any result they

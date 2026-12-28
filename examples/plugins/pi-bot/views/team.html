@@ -63,7 +63,7 @@
       .notice.bad { color: var(--bad); }
       .muted { color: var(--muted); }
       .empty { margin: 8px 0; color: var(--muted); }
-      .empty code { color: var(--secondary); }
+      .empty code { color: var(--secondary); overflow-wrap: anywhere; }
       ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
       .card {
         border: 1px solid var(--border);
@@ -414,7 +414,7 @@
           const wrap = el("div", "empty");
           wrap.append(el("div", "", L.emptyTitle));
           const hint = el("div", "", L.emptyHint.split("{tool}")[0]);
-          hint.append(el("code", "", "plugin_local_pi_bot_bot_create"));
+          hint.append(el("code", "", "plugin_io_github_hyy12345678_pi_bot_bot_create"));
           hint.append(document.createTextNode(L.emptyHint.split("{tool}")[1] || ""));
           wrap.append(hint);
           content.append(wrap);
