@@ -2,15 +2,16 @@
   "schemaVersion": 1,
   "id": "local.pi-bot",
   "name": "PI Bot Team",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Give the lead agent a team of persistent specialist bots: each bot keeps its own session, receives tasks through tools, and can be watched from a team panel.",
   "main": "main.js",
   "engines": {
-    "piDesktop": ">=0.1.0"
+    "piDesktop": ">=0.25.2-beta.2"
   },
   "permissions": [
     "agent.tool.register",
     "agent.modelContext",
+    "agent.prompt.inject",
     "desktop.control",
     "ui.view"
   ],
@@ -35,7 +36,8 @@
             "persona": { "type": "string", "maxLength": 4000, "description": "Optional working style and standing instructions for this bot." },
             "initialTask": { "type": "string", "maxLength": 32000, "description": "Optional first task dispatched to the bot right after creation." },
             "modelKey": { "type": "string", "maxLength": 200, "description": "Optional model key (provider/model). The model must be enabled for AI delegation; omit to inherit." },
-            "thinkingLevel": { "type": "string", "enum": ["off", "minimal", "low", "medium", "high", "xhigh", "max"], "description": "Optional thinking level for the bot's model." }
+            "thinkingLevel": { "type": "string", "enum": ["off", "minimal", "low", "medium", "high", "xhigh", "max"], "description": "Optional thinking level for the bot's model." },
+            "idempotencyKey": { "type": "string", "maxLength": 200, "description": "Optional key naming this one creation. Retrying with the same key and settings returns the same bot (replayed: true) instead of creating a duplicate, including after a failed save." }
           },
           "required": ["name", "role"]
         }

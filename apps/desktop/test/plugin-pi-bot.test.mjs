@@ -49,13 +49,18 @@ function defaultHandler() {
     const payload = input.args[0];
     switch (input.operation) {
       case "session/collaboration/spawn": {
+        // Like the host, a repeated idempotency key replays the first spawn.
+        const replay = handler.spawnsByKey.get(payload.idempotencyKey);
+        if (replay) return replay;
         handler.spawned += 1;
-        return {
+        const delivery = {
           sessionId: `bot-session-${handler.spawned}`,
           messageId: `spawn-msg-${handler.spawned}`,
           status: "running",
           turnId: `spawn-turn-${handler.spawned}`,
         };
+        handler.spawnsByKey.set(payload.idempotencyKey, delivery);
+        return delivery;
       }
       case "session/collaboration/send": {
         handler.sent += 1;
@@ -106,6 +111,7 @@ function defaultHandler() {
   handler.deleted = [];
   handler.statuses = {};
   handler.modes = {};
+  handler.spawnsByKey = new Map();
   return handler;
 }
 
@@ -116,6 +122,7 @@ async function fixture(t, options = {}) {
   const control = {
     calls: [],
     consents: [],
+    toasts: [],
     active: "sessionId" in options ? options.active : "lead-1",
     handler: options.handler ?? defaultHandler(),
   };
@@ -144,6 +151,7 @@ async function fixture(t, options = {}) {
         return options.confirmDesktopControl ? options.confirmDesktopControl(request) : true;
       },
       getActiveSession: () => (control.active ? { sessionId: control.active } : null),
+      showToast: (message, level) => control.toasts.push({ message, level }),
       isPluginActiveInProject: () => true,
       getSessionContext: async (sessionId) => ({ sessionId, messages: [], truncated: false }),
     });
@@ -185,7 +193,19 @@ async function fixture(t, options = {}) {
 test("manifest declares the pi-bot tools, skill, and team view", async (t) => {
   const { runtime, tool, invoke } = await fixture(t);
   assert.equal(PLUGIN_ID, "local.pi-bot");
-  assert.deepEqual(MANIFEST.permissions, ["agent.tool.register", "agent.modelContext", "desktop.control", "ui.view"]);
+  assert.deepEqual(MANIFEST.permissions, [
+    "agent.tool.register",
+    "agent.modelContext",
+    "agent.prompt.inject",
+    "desktop.control",
+    "ui.view",
+  ]);
+  // Skills are only offered to the agent with agent.prompt.inject (v0.1–v0.4
+  // declared the skill without it, so the agent never received it).
+  assert.ok(
+    runtime.getSkills().some((skill) => skill.pluginId === PLUGIN_ID),
+    "the PI Bot Team skill is registered for the agent",
+  );
   assert.equal(MANIFEST.contributes.sessionContext, true);
   assert.deepEqual(
     MANIFEST.contributes.agentTools.map((entry) => entry.name),
@@ -1706,6 +1726,140 @@ test("a degraded store gives no persona reminder", async (t) => {
     },
   });
   assert.equal(await readSessionContext(runtime, "bot-session-1"), undefined);
+});
+
+test("bot_create with an idempotency key replays the same bot instead of duplicating it", async (t) => {
+  const { tool, calls, readStore } = await fixture(t);
+  const args = { name: "Researcher", role: "Finds facts", persona: "Cite sources.", idempotencyKey: "create-researcher-1" };
+  const first = await tool("bot_create").execute(args, LEAD);
+  assert.equal(first.replayed, undefined);
+  assert.match(first.bot.id, /^bot-[0-9a-f]{12}$/);
+  assert.equal(calls.at(-1).args[0].idempotencyKey, `pi-bot:create:${first.bot.id}`);
+
+  const spawnsBefore = calls.filter((call) => call.operation === "session/collaboration/spawn").length;
+  const again = await tool("bot_create").execute(args, LEAD);
+  assert.equal(again.ok, true);
+  assert.equal(again.replayed, true);
+  assert.deepEqual(again.bot, first.bot);
+  assert.equal(again.firstDispatch, undefined);
+  assert.equal(calls.filter((call) => call.operation === "session/collaboration/spawn").length, spawnsBefore, "a replay makes no host call");
+  assert.equal(readStore().bots.length, 1);
+
+  await assert.rejects(tool("bot_create").execute({ ...args, role: "Something else" }, LEAD), {
+    code: "BOT_IDEMPOTENCY_CONFLICT",
+    message: /already created bot "Researcher" with different settings/,
+  });
+  await assert.rejects(tool("bot_create").execute({ ...args, idempotencyKey: "bad\u0001key" }, LEAD), {
+    code: "INVALID_ARGUMENT",
+  });
+
+  // The key is scoped to the lead: another lead's identical key is a new bot.
+  const other = await tool("bot_create").execute(args, OTHER_LEAD);
+  assert.equal(other.replayed, undefined);
+  assert.notEqual(other.bot.id, first.bot.id);
+  assert.notEqual(other.bot.sessionId, first.bot.sessionId);
+
+  // Without a key, creates stay independent.
+  await tool("bot_create").execute({ name: "Coder", role: "Writes code" }, LEAD);
+  await assert.rejects(tool("bot_create").execute({ name: "Coder", role: "Writes code" }, LEAD), { code: "BOT_NAME_TAKEN" });
+});
+
+test("bot_create with an idempotency key recovers the session after a failed save", async (t) => {
+  const { tool, storeFile, readStore } = await fixture(t);
+  await tool("bot_create").execute({ name: "Seed", role: "Keeps the store file present" }, LEAD);
+  rmSync(storeFile);
+  mkdirSync(storeFile);
+  const args = { name: "Researcher", role: "Finds facts", idempotencyKey: "create-researcher-2" };
+  await assert.rejects(tool("bot_create").execute(args, LEAD), {
+    code: "BOT_PERSIST_FAILED",
+    message: /Retry bot_create with the same idempotencyKey to add this session to the team\./,
+  });
+  rmSync(storeFile, { recursive: true, force: true });
+  const recovered = await tool("bot_create").execute(args, LEAD);
+  assert.equal(recovered.ok, true);
+  assert.equal(recovered.replayed, undefined, "the record was lost, so this is a real create");
+  assert.equal(recovered.bot.sessionId, "bot-session-2", "the host replayed the first spawn's session");
+  assert.deepEqual(readStore().bots.map((bot) => bot.name).sort(), ["Researcher", "Seed"]);
+
+  // Without a key the failure explains how to make the next create recoverable.
+  rmSync(storeFile);
+  mkdirSync(storeFile);
+  await assert.rejects(tool("bot_create").execute({ name: "Unkeyed", role: "Works" }, LEAD), {
+    code: "BOT_PERSIST_FAILED",
+    message: /pass an idempotencyKey to bot_create so a retry can recover the session/,
+  });
+});
+
+test("the cleanup command removes only teams whose lead session the host confirms is gone", async (t) => {
+  const { runtime, tool, control, readStore } = await fixture(t);
+  await tool("bot_create").execute({ name: "Alive", role: "Works" }, LEAD);
+  await tool("bot_create").execute({ name: "Orphan A", role: "Works" }, OTHER_LEAD);
+  await tool("bot_create").execute({ name: "Orphan B", role: "Works" }, OTHER_LEAD);
+  await tool("bot_create").execute({ name: "Unknown", role: "Works" }, { sessionId: "lead-3", turnId: "turn-3" });
+  const command = runtime.getCommands().find((entry) => entry.id === "pi-bot.cleanupOrphanedTeams");
+  assert.ok(command, "the cleanup command is registered");
+  assert.equal(command.title, "PI Bot: Clean up teams of deleted lead sessions");
+
+  const base = control.handler;
+  control.handler = async (input) => {
+    if (input.operation === "session/collaboration/status") {
+      const id = input.args[0].sessionId;
+      if (id === "lead-2") throw codedError("NOT_FOUND", "NOT_FOUND: session lead-2");
+      if (id === "lead-3") throw codedError("HOST_UNAVAILABLE", "host-core is restarting");
+    }
+    return base(input);
+  };
+  await command.run();
+  assert.deepEqual(readStore().bots.map((bot) => bot.name).sort(), ["Alive", "Unknown"]);
+  assert.deepEqual(base.deleted, [], "no session is deleted");
+  assert.deepEqual(control.toasts.at(-1), {
+    message:
+      "PI Bot: removed 2 bot record(s) from 1 team(s) whose lead session was deleted. Bot sessions were kept. 1 team(s) were skipped because they could not be checked or are busy; run the command again later.",
+    level: "info",
+  });
+
+  // Nothing left to clean once the unknown lead is back.
+  control.handler = base;
+  await command.run();
+  assert.equal(control.toasts.at(-1).message, "PI Bot: no teams of deleted lead sessions were found.");
+  assert.deepEqual(readStore().bots.map((bot) => bot.name).sort(), ["Alive", "Unknown"]);
+});
+
+test("the cleanup command skips busy teams and restores records when the save fails", async (t) => {
+  const { runtime, tool, control, readStore, storeFile } = await fixture(t);
+  await tool("bot_create").execute({ name: "Orphan", role: "Works" }, OTHER_LEAD);
+  const command = runtime.getCommands().find((entry) => entry.id === "pi-bot.cleanupOrphanedTeams");
+  const base = control.handler;
+  let reached;
+  let release;
+  const atRename = new Promise((resolve) => { reached = resolve; });
+  const gate = new Promise((resolve) => { release = resolve; });
+  control.handler = async (input) => {
+    if (input.operation === "session/collaboration/status" && input.args[0].sessionId === "lead-2") {
+      throw codedError("NOT_FOUND", "NOT_FOUND: session lead-2");
+    }
+    if (input.operation === "session/rename") {
+      reached();
+      await gate;
+    }
+    return base(input);
+  };
+  const update = tool("bot_update").execute({ bot: "Orphan", role: "Busy" }, OTHER_LEAD);
+  await atRename;
+  await command.run();
+  assert.match(control.toasts.at(-1).message, /no teams of deleted lead sessions were found\. 1 team\(s\) were skipped/);
+  release();
+  await update;
+  assert.equal(readStore().bots.length, 1);
+
+  rmSync(storeFile);
+  mkdirSync(storeFile);
+  await command.run();
+  assert.equal(control.toasts.at(-1).level, "error");
+  assert.match(control.toasts.at(-1).message, /^PI Bot: cleanup failed and nothing was removed: /);
+  rmSync(storeFile, { recursive: true, force: true });
+  const roster = await tool("bot_list").execute({}, OTHER_LEAD);
+  assert.deepEqual(roster.bots.map((bot) => bot.name), ["Orphan"], "the record was restored in memory");
 });
 
 test("a team store from a newer plugin version is left untouched in read-only mode", async (t) => {

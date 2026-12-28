@@ -6,7 +6,7 @@
   `../pi-desktop-bot-worktrees/pi-bot-plugin` on macOS)
 - Remote: pushed to `origin/feat/pi-bot-plugin` (head `73cdd3ab8`); no PR yet
 - Base: `origin/main` (`c727cbef3`)
-- Phase: steps 01–05 done (v0.4.0 committed locally, not pushed); steps 06–07 not started
+- Phase: steps 01–06 done (v0.5.0 committed locally, not pushed); step 07 not started
 - Last updated: after implementing step 04 (v0.3.0)
 
 ## Step status
@@ -18,17 +18,17 @@
 | 03 | [03-lifecycle.md](03-lifecycle.md) | Implemented + verified (v0.2.0) + real-host smoke; amended in v0.3.0 | `bot_update`, `bot_remove`, deleted-session reconciliation, store versioning/downgrade protection, Auto-mode creation policy; headless real-host/PluginRuntime validation passed; v0.3.0 adds the `bot_remove` working check and corrects `available` semantics |
 | 04 | [04-team-ui.md](04-team-ui.md) | Implemented + verified (v0.3.0) | Degraded-store display, read-only permission-mode label (app copy, cached `session/list`), missing-session cleanup, two-step panel remove (session kept, refused while running), roster cap 16, i18n, `bot_list` availability fix; no event-driven roster |
 | 05 | [05-persona-memory.md](05-persona-memory.md) | Implemented + verified (v0.4.0) | Session-context persona reminder per context window (`agent.modelContext`, key `pi-bot.persona.v1`, ≤ 4,000 bytes); Session Expert and per-send prefix rejected; `bot_update` stays metadata-only |
-| 06 | `06-distribution.md` | Not started | Packaging/installation story and discoverability |
+| 06 | [06-distribution.md](06-distribution.md) | Implemented + verified (v0.5.0); publishing prepared, not executed | No upstream write access → plugin center from this repo; skill was inert without `agent.prompt.inject` (fixed); `engines` `>=0.25.2-beta.2`; orphaned-team cleanup command; `bot_create` `idempotencyKey`; plugin CHANGELOG |
 | 07 | `07-validation.md` | Not started | Real-app acceptance scenarios, evidence reuse, release checklist |
 
 ## Implementation baseline
 
-- Plugin: `examples/plugins/pi-bot/` — `manifest.json` (v0.4.0, id
+- Plugin: `examples/plugins/pi-bot/` — `manifest.json` (v0.5.0, id
   `local.pi-bot`, eight agent tools, `sessionContext`), `main.js` (four
-  panel channels, `onSessionContext`),
+  panel channels, `onSessionContext`, cleanup command), `CHANGELOG.md`,
   `skills/pi-bot.md`, `views/team.html`, `README.md`.
-- Tests: `apps/desktop/test/plugin-pi-bot.test.mjs` (50 tests);
-  `scripts/e2e-pi-bot.mjs` (10 real-host steps).
+- Tests: `apps/desktop/test/plugin-pi-bot.test.mjs` (54 tests);
+  `scripts/e2e-pi-bot.mjs` (13 real-host steps).
 - Registration: `examples/plugins/README.md` pi-bot section.
 - Shared contract: `delivery?` added to
   `packages/shared/src/session-collaboration.ts`
@@ -58,6 +58,9 @@
 | `node --test apps/desktop/test/plugin-pi-bot.test.mjs` | 50/50 passing | Step 05 (v0.4.0), macOS |
 | `node scripts/e2e-pi-bot.mjs` | 10/10 passing | Step 05 (v0.4.0), macOS, adds `PI-BOT-persona-session-context` |
 | `node --test apps/desktop/test/frozen-plugin-context.test.mjs` (host replay guarantee) | 7/7 passing | Step 05 |
+| `node --test apps/desktop/test/plugin-pi-bot.test.mjs` | 54/54 passing | Step 06 (v0.5.0), macOS |
+| `node scripts/e2e-pi-bot.mjs` | 13/13 passing | Step 06 (v0.5.0), macOS, adds skill, keyed-create replay, orphan cleanup |
+| `pi-plugin check` / `pi-plugin pack` | OK, no `skills-inert` warning | Step 06 |
 
 Reuse rule: do not repeat a validation whose code and fixtures are unchanged;
 cite the recorded result instead. Add new tests at the lowest level that
@@ -202,7 +205,9 @@ not a plugin defect.
 
 ## Open decisions (from step 01, still open)
 
-1. Distribution: reference plugin vs installable deliverable (step 06).
+1. ~~Distribution~~ — resolved in step 06: plugin center from this
+   repository; id and license are publisher decisions
+   ([06-distribution.md](06-distribution.md) §7).
 2. Cross-session team library (deferred until per-session model validated).
 3. ~~Auto-mode creation policy (step 03)~~ — resolved in
    [03-lifecycle.md](03-lifecycle.md) §8 (no hard enforcement in v0.2).
@@ -218,14 +223,14 @@ not a plugin defect.
 - ~~Whether `bot_remove` with `deleteSession: false` should refuse or
   auto-cancel while the bot is running~~ — resolved in v0.3.0: refuse with
   `BOT_RUNNING` on both paths, never auto-cancel (`03-lifecycle.md` §5.2).
-- Explicit maintenance flow for teams orphaned by deletion of the lead
-  session (deferred to step 06; see `04-team-ui.md` §4.9).
+- ~~Explicit maintenance flow for orphaned teams~~ — resolved in step 06:
+  cleanup command.
 - ~~Whether `syncSessionTitle` should default to `false`~~ — resolved in
   `04-team-ui.md` §4.8: keep `true`.
 
 ## New open items from step 02
 
-- Caller-supplied create idempotency key vs orphan recovery (step 06).
+- ~~Caller-supplied create idempotency key~~ — resolved in step 06.
 - ~~Roster paging for 13–16 bots~~ — resolved in `04-team-ui.md` §4.3:
   raise the roster cap to 16, no paging.
 - ~~`delivery` missing from shared TS types and the plugin API spec type
@@ -331,8 +336,10 @@ DOM level. Next:
 2. Done: `scripts/e2e-pi-bot.mjs` passed 9/9 against a real host-core on
    macOS (evidence above). Re-run it on Windows after a handoff.
 3. Done: step 05 (v0.4.0), see [05-persona-memory.md](05-persona-memory.md).
-4. Step 06 (distribution, orphaned teams, create idempotency) and step 07
-   (real-app acceptance inside Electron, including one live compaction).
+4. Done: step 06 (v0.5.0), see [06-distribution.md](06-distribution.md).
+5. Step 07: real-app acceptance inside Electron and one live compaction
+   (needs authorization for a provider and its cost); publisher decisions
+   in 06 §7 (id, license) before the first public release.
 
 Residual gaps, not blocking step 04:
 - `version < STORE_VERSION` migration chain not implemented (no older
@@ -394,3 +401,8 @@ Residual gaps, not blocking step 04:
   truncation; `agent.modelContext` permission and `sessionContext`
   contribution; `bot_update` description, skill, and README; 50/50 plugin
   tests, 10/10 real-host E2E; 01/02/03 synced.
+- Step 06 (v0.5.0): `06-distribution.md`; no upstream write access, so the
+  plugin center is the channel; skill activation fixed with
+  `agent.prompt.inject`; `engines` `>=0.25.2-beta.2`; orphaned-team cleanup
+  command; `bot_create` `idempotencyKey` with host spawn-ledger recovery;
+  plugin CHANGELOG; 54/54 plugin tests, 13/13 real-host E2E.

@@ -29,10 +29,12 @@ Progress tracking across steps lives in
 | 03 | [Lifecycle, reconciliation, and store versioning](03-lifecycle.md) | Implemented (v0.2.0; amended in v0.3.0) |
 | 04 | [Team UI](04-team-ui.md) | Implemented (v0.3.0) |
 | 05 | [Persona durability under compaction](05-persona-memory.md) | Implemented (v0.4.0) |
+| 06 | [Distribution, orphaned teams, and create idempotency](06-distribution.md) | Implemented (v0.5.0) |
 
 Step 04 is a thin panel increment on top of the v0.2.0 contracts: degraded-store
 display, read-only permission-mode label, missing-session cleanup, panel
 remove (session kept), roster cap 16, i18n, and a fix for the v0.2.0
 `bot_list` `available: false` signal. Step 05 restores each bot's identity
-after compaction through the host's session-context hook. Steps 06–07 are
-not started.
+after compaction through the host's session-context hook. Step 06 makes the
+package release-ready for the plugin center, fixes the inert skill, and adds
+orphaned-team cleanup and create idempotency. Step 07 is not started.

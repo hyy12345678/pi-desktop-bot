@@ -303,8 +303,8 @@ hatch for manually renamed sessions.
 
 A team is scoped to its lead session. If the lead session is deleted, the
 panel cannot be opened for it and the stored records are unreachable from
-the UI. No maintenance flow is added in this step; it is deferred to step
-06 (distribution/maintenance) and recorded as an open item.
+the UI. No maintenance flow is added in this step. Step 06 added the
+cleanup command ([06-distribution.md](06-distribution.md) §4.3).
 
 ### 4.10 `bot_list` availability fix
 

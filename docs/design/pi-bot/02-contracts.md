@@ -1,7 +1,7 @@
 # PI Bot Team — Tool, Error, Panel, and Persistence Contracts
 
-- Status: Draft for review (synced to implementation v0.4.0)
-- Scope: the observable contract of `examples/plugins/pi-bot` v0.4.0 — eight
+- Status: Draft for review (synced to implementation v0.5.0)
+- Scope: the observable contract of `examples/plugins/pi-bot` v0.5.0 — eight
   agent tools, error mapping, team panel channels, idempotency and delivery
   rules, store versioning and degraded modes, and the plugin-local store
 - Implementation baseline: `examples/plugins/pi-bot/main.js` and
@@ -10,7 +10,9 @@
 - Lifecycle design that added the v0.2 surface:
   [03-lifecycle.md](03-lifecycle.md); team UI design that added the v0.3
   surface: [04-team-ui.md](04-team-ui.md); persona durability design that
-  added the v0.4 session context: [05-persona-memory.md](05-persona-memory.md)
+  added the v0.4 session context: [05-persona-memory.md](05-persona-memory.md);
+  distribution design that added the v0.5 command and create idempotency:
+  [06-distribution.md](06-distribution.md)
 - Related design index: [README.md](README.md)
 - Previous step:
   [01-overall-design-analysis.md](01-overall-design-analysis.md)
@@ -34,6 +36,7 @@ The plugin has three contract surfaces:
 4. **Session context** (v0.4.0) — `onSessionContext`, the persona reminder
    the host replays into each bot session's model context per context
    window (§7.6).
+5. **Command** (v0.5.0) — `pi-bot.cleanupOrphanedTeams` (§7.7).
 
 Everything else (session creation, message delivery, permissions, turn
 status, session rename/delete) remains owned by PI-Desktop host-core and
@@ -205,6 +208,7 @@ Inputs:
 | `initialTask` | Optional |
 | `modelKey` | Optional; omitted from the spawn payload when absent |
 | `thinkingLevel` | Optional; omitted from the spawn payload when absent |
+| `idempotencyKey` | Optional (v0.5.0); ≤ 200 characters after trim, no control characters |
 
 Pre-conditions and side-effect ordering:
 
@@ -214,13 +218,20 @@ Pre-conditions and side-effect ordering:
    `BOT_STORE_UNREADABLE`) before any other work. All mutating tools check
    this after the lead-context check.
 3. Parse and validate all inputs.
+3a. With `idempotencyKey`, the local id is `bot-` + the first 12 hex
+    digits of `sha256(ownerSessionId + "\0" + key)`. If a stored record has
+    that id: same name, role, persona, and (when given) `modelKey` /
+    `thinkingLevel` → return `{ ok: true, bot, replayed: true }` with no
+    host call and no `firstDispatch`; otherwise fail
+    `BOT_IDEMPOTENCY_CONFLICT`.
 4. Reject `BOT_NAME_TAKEN` if an existing team bot has the same lowercased
    name or another create for the same lead and name is in flight.
 5. Reject `BOT_LIMIT_REACHED` when the team already has 16 bots, counting
    in-flight creates for the same lead.
 6. Take the per-name lock and increment the lead's pending-create counter;
    both are released in `finally` on every outcome.
-7. Generate a local id `bot-<12 hex>` and call `spawn` with:
+7. Use the keyed id from 3a, or else generate a random local id
+   `bot-<12 hex>`, and call `spawn` with:
    - `task`: bootstrap prompt built from name, role, optional persona,
      fixed working rules, and either `Your first task:` content or a
      confirmation-only prompt;
@@ -245,8 +256,9 @@ Pre-conditions and side-effect ordering:
    value.
 10. Append the record and persist. If persistence fails, remove the record
     from memory and fail with `BOT_PERSIST_FAILED`; the message states that
-    the session still exists and the team may forget it after a restart. The
-    session is **not** deleted.
+    the session still exists and, with a key, to retry with the same key
+    (the host replays the spawn and the retry records the same session), or
+    without one, to pass a key next time. The session is **not** deleted.
 11. Return:
 
 ```json
@@ -271,8 +283,13 @@ Notes:
   as `UNSUPPORTED_THINKING_LEVEL` or `MODEL_NOT_CONFIGURED` without clamping.
 - Because `notifyOnCompletion` is always `false`, the first dispatch
   (including `initialTask`) does not send a completion callback to the lead.
-- The bootstrap text is the only place persona and working rules are stated.
-  Compaction may weaken its effect (tracked in step 05).
+- The bootstrap text states the full persona; since v0.4.0 the
+  session-context reminder (§7.6) restores it after compaction.
+- A keyed retry after a lost response or a failed save gets the original
+  session back from the host's spawn ledger. A keyed create after
+  `bot_remove` re-attaches the kept session (same key, same bot). A changed
+  task text for the same key fails with the host's `IDEMPOTENCY_CONFLICT`;
+  a deleted original session fails `NOT_FOUND`.
 
 ### 5.2 `bot_list` (risk: low)
 
@@ -624,6 +641,7 @@ with `INVALID_ARGUMENT`.
 | `BOT_BUSY` | An update or remove is already in flight for this bot | update, remove; panel remove |
 | `BOT_RUNNING` | The bot's collaboration status is `running`, `queued`, or `waiting_permission` | remove; panel remove |
 | `BOT_LIMIT_REACHED` | Team has 16 bots, including in-flight creates | create |
+| `BOT_IDEMPOTENCY_CONFLICT` | `idempotencyKey` already created a bot in this team with different settings | create |
 | `BOT_SPAWN_FAILED` | Spawn rejected without a usable host code, or host response is malformed | create |
 | `BOT_RENAME_FAILED` | `session/rename` failed without a usable host code | update |
 | `BOT_SESSION_MISSING` | `session/rename` reported the bot session no longer exists (`ok` not true) | update |
@@ -892,6 +910,26 @@ true` and the `agent.modelContext` permission.
   trust="untrusted">` on the outgoing user message
   ([05-persona-memory.md](05-persona-memory.md) §4).
 
+### 7.7 Command: `pi-bot.cleanupOrphanedTeams` (v0.5.0)
+
+Registered with `pi.commands.register` in `onLoad` (title localized from
+`pi.app.getLocale()`), unregistered in `onUnload`. Running it:
+
+1. Ensures the store is loaded; a degraded store shows a warning toast and
+   removes nothing.
+2. Reads `session/collaboration/status` for each distinct
+   `ownerSessionId`, eight at a time. Host `NOT_FOUND` marks the team
+   orphaned; success or any other failure keeps it (counted as skipped).
+3. Skips orphaned teams with an in-flight create or a bot under a mutation
+   lock (counted as skipped) and locks the rest.
+4. Removes their records and persists once; on failure, restores all of
+   them and shows an error toast.
+5. Shows one toast: removed bots and teams (bot sessions kept), or nothing
+   found, plus the skipped count.
+
+No session is deleted or changed. The command is the only path that
+removes records the user did not target one by one.
+
 ## 8. Store format, recovery, and consistency
 
 Location: `<desktopDataDir>/plugins/data/local.pi-bot/bots.json` (plugin data
@@ -990,14 +1028,12 @@ Write rules:
 
 ### 9.1 Idempotency
 
-- **Create**: the plugin generates a fresh local id per call and uses
-  `pi-bot:create:<id>` as the host idempotency key. Callers cannot supply
-  their own key. If `spawn` succeeds on the host but the plugin never
-  receives the response (for example the process dies), a retry of
-  `bot_create` creates a new local id and therefore a new bot session. The
-  host's idempotency only protects against replay within one plugin call's
-  lifetime (for example an internal retry), not against a caller-level
-  duplicate create.
+- **Create**: without `idempotencyKey` the plugin generates a fresh local
+  id per call, so a retry creates a new bot session. With a key (v0.5.0)
+  the local id, and so the host key `pi-bot:create:<id>`, is derived from
+  the lead session and the key: a stored record is replayed by the plugin,
+  and a missing record (lost response, failed save, removed bot) is
+  recovered from the host's spawn ledger (§5.1 step 3a and notes).
 - **Send**: the caller may pass `idempotencyKey`. The plugin forwards it
   unchanged when non-empty. Under the same plugin and source session, the
   host returns the existing message for a repeated key with the same target,
@@ -1047,6 +1083,7 @@ Write rules:
 | `pi-bot.remove` | `session/collaboration/status` (working check) | `{ sessionId }` | working status → `BOT_RUNNING`; `NOT_FOUND` → continue; no session mutation |
 | `onLoad` | `agent.setSessionContext` (plugin host API) | `"pi-bot.persona.v1"` | `{ ok: true }`; failure logged, tools unaffected |
 | `onSessionContext` | host calls `agent.sessionContext` | `{ sessionId, turnId, reason, ... }` | `{ text }` for bot sessions, nothing otherwise (§7.6) |
+| `pi-bot.cleanupOrphanedTeams` | `session/collaboration/status` per lead, batches of 8 | `{ sessionId: ownerSessionId }` | `NOT_FOUND` → orphaned; else kept (§7.7) |
 
 Contract notes from the host side:
 
@@ -1082,17 +1119,17 @@ Contract notes from the host side:
 
 ## 11. Known limitations, drift, and open questions
 
-Limitations and observed behaviour in v0.4:
+Limitations and observed behaviour in v0.5:
 
 1. **Initial task completion is silent** (decided, 04 §4.7): `bot_create`
    always spawns with `notifyOnCompletion: false`, so the first dispatch
    never produces a completion callback. The lead uses
    `bot_status`/`bot_result`, the panel, or a follow-up `bot_send`
    (default notify true).
-2. **No caller idempotency on create or remove**: only the plugin-generated
-   key exists on create (see 9.1); a crashed create can duplicate a bot
-   session, and a crashed remove after `session/delete` succeeded can leave
-   a stored record that the next `bot_remove` clears as `already-missing`.
+2. **Idempotency is opt-in on create**: a create without `idempotencyKey`
+   can still duplicate a bot session when its response is lost (§9.1). A
+   crashed remove after `session/delete` succeeded can leave a stored
+   record that the next `bot_remove` clears as `already-missing`.
 3. **No store migration chain yet**: store version is 1 and no older
    released format exists. A newer store (`version > 1`) is refused in
    `readonly-newer` mode; an older positive version would be refused
@@ -1138,9 +1175,12 @@ Limitations and observed behaviour in v0.4:
 13. **Permission labels can lag**: the roster caches `session/list` for 60
     seconds; a mode changed in the bot session shows after the cache
     expires or after Refresh.
-14. **Orphaned teams**: if the lead session is deleted, its records stay in
-    the store and are unreachable from tools and the panel (no lead session
-    will ask for them). Cleanup is part of step 06 (04 §4.9).
+14. **Orphaned teams**: if the lead session is deleted, its records stay
+    until the user runs the cleanup command (§7.7); nothing removes them
+    automatically.
+15. **Skill needs `agent.prompt.inject`**: v0.1.0–v0.4.0 declared the skill
+    without it, so the host skipped it; v0.5.0 requests the permission. A
+    user who declines it keeps a working plugin without the skill.
 
 Resolved in v0.3.0 (kept for history): roster paging (cap raised to 16),
 degraded-store display (panel state), `initialTask` notification (decided
@@ -1151,16 +1191,16 @@ added to `SessionCollaborationSendRequest` and the plugin API spec
 
 Open questions for later steps:
 
-- Should create accept a caller-provided idempotency key, or should the
-  plugin recover orphaned created sessions through `list`? (step 06)
 - When store version 2 is introduced, what is the first migration case?
 
 ## 12. Verification status
 
-- Code baseline: plugin v0.4.0, eight agent tools, four panel channels,
-  the session-context hook, store version 1 with degraded modes and
-  write-time snapshots; all 03, 04, and 05 behaviour is implemented on
-  `feat/pi-bot-plugin`.
+- Code baseline: plugin v0.5.0, eight agent tools, four panel channels,
+  the session-context hook, the cleanup command, store version 1 with
+  degraded modes and write-time snapshots; all 03–06 behaviour is
+  implemented on `feat/pi-bot-plugin`.
+- v0.5.0 runs: plugin tests **54/54**, real-host E2E **13/13**,
+  `pi-plugin check` OK without the `skills-inert` warning.
 - v0.4.0 runs: plugin tests **50/50**, real-host E2E **10/10** (adds the
   session-context step), host `frozen-plugin-context.test.mjs` 7/7.
 - v0.3.0 test run: `node --test apps/desktop/test/plugin-pi-bot.test.mjs` —
@@ -1206,7 +1246,6 @@ Open questions for later steps:
 
 ## 13. Next step
 
-Steps 03 (`c69feacf1`), 04 (v0.3.0), and 05 (v0.4.0) are implemented.
-Steps 06 (distribution, versioning, orphaned teams, create idempotency) and
-07 (real-app acceptance, including a live compaction) follow the roadmap in
+Steps 03 (`c69feacf1`) through 06 (v0.5.0) are implemented. Step 07
+(real-app acceptance, including a live compaction) follows the roadmap in
 `01-overall-design-analysis.md`.

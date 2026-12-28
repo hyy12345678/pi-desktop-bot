@@ -663,14 +663,15 @@ description, skill, and README say so, and the panel never deletes.
    is running, or auto-cancel first?~~ Resolved in v0.3.0: refuse with
    `BOT_RUNNING` on both paths (working check in section 5.2 step 2); never auto-cancel, because
    cancelling is a separate user/lead decision.
-4. Should there be an explicit maintenance flow for orphaned teams (lead
-   session deleted)? Pruning from a read path is rejected; an explicit
-   maintenance action is part of step 06 (04 §4.9).
+4. ~~Should there be an explicit maintenance flow for orphaned teams?~~
+   Resolved in step 06: the user-run command "PI Bot: Clean up teams of
+   deleted lead sessions" removes records of teams whose lead the host
+   confirms is gone ([06-distribution.md](06-distribution.md) §4.3).
 5. ~~Should `bot_update`'s title sync default be `false`?~~ Resolved in
    04 §4.8: keep `true`.
 
-Carried from 02: caller-supplied create idempotency key or orphan recovery
-(step 06). Roster paging and `initialTask` completion notification were
+Carried from 02: caller-supplied create idempotency key — resolved in
+step 06 (`bot_create` `idempotencyKey`). Roster paging and `initialTask` completion notification were
 resolved in step 04.
 
 ## 13. Planned verification (implemented)

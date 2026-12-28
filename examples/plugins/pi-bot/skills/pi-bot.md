@@ -50,6 +50,11 @@ Avoid it for:
    - `persona`: standing style/instructions (optional)
    - `initialTask`: first task, so the bot starts immediately (optional)
    - Keep the team small: a few focused bots beat many vague ones.
+   - Pass a unique `idempotencyKey` per intended bot. If the call times out
+     or fails with `BOT_PERSIST_FAILED`, retry with the same key and the
+     same settings: you get the same bot back (`replayed: true`) instead of
+     a duplicate. `BOT_IDEMPOTENCY_CONFLICT` means the key was already used
+     for different settings; pick a new key.
 3. Dispatch follow-up work with `plugin_local_pi_bot_bot_send`:
    - `kind: "task"` (default) notifies you on completion by default
    - `delivery: "queue"` (default) or `"immediate"` for an urgent steer

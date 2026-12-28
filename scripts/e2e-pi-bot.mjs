@@ -68,6 +68,7 @@ async function rejectsWith(promise, code) {
 const host = new Host(resolveHostBinary(), hostDir, { quiet: true });
 const activeTurns = new Map();
 const opened = [];
+const toasts = [];
 let runtime;
 
 // Electron-equivalent handlers for the four session IPC channels pi-bot uses
@@ -181,6 +182,7 @@ try {
     desktopControl,
     confirmDesktopControl: async () => true,
     getActiveSession: () => ({ sessionId: lead.id }),
+    showToast: (message, level) => toasts.push({ message, level }),
     isPluginActiveInProject: () => true,
     pluginActiveInProject: (_pluginId, path) => path === scopePath,
     getSessionContext: async (sessionId) => ({ sessionId, messages: [], truncated: false }),
@@ -196,7 +198,7 @@ try {
   let researcher;
   let reviewer;
   await step("PI-BOT-create-real-spawn", async () => {
-    assert.equal(manifest.version, "0.4.0");
+    assert.equal(manifest.version, "0.5.0");
     researcher = await tool("bot_create").execute({ name: "Researcher", role: "Finds facts", initialTask: "Find one fact." }, LEAD);
     reviewer = await tool("bot_create").execute({ name: "Reviewer", role: "Reviews findings" }, LEAD);
     const sessions = (await host.call("session.list")).sessions;
@@ -291,6 +293,47 @@ try {
     const recreated = await tool("bot_create").execute({ name: "Researcher", role: "Finds facts" }, LEAD);
     assert.notEqual(recreated.bot.sessionId, researcher.bot.sessionId, "a new bot never re-binds the old session");
     return "session kept; name reusable";
+  });
+
+  await step("PI-BOT-skill-offered-to-agent", async () => {
+    const skills = runtime.getSkills().filter((skill) => skill.pluginId === PLUGIN_ID);
+    assert.equal(skills.length, 1, "the PI Bot Team skill is registered");
+  });
+
+  await step("PI-BOT-create-idempotency-with-real-host-replay", async () => {
+    const args = { name: "Keyed", role: "Recovers", idempotencyKey: "e2e-keyed-1" };
+    const first = await tool("bot_create").execute(args, LEAD);
+    const replay = await tool("bot_create").execute(args, LEAD);
+    assert.equal(replay.replayed, true);
+    assert.equal(replay.bot.sessionId, first.bot.sessionId);
+    await completeBotTurn(first.bot.sessionId, first.firstDispatch.messageId);
+    await tool("bot_remove").execute({ bot: "Keyed" }, LEAD);
+    // The record is gone; the host's spawn ledger replays the same session.
+    const recovered = await tool("bot_create").execute(args, LEAD);
+    assert.equal(recovered.replayed, undefined);
+    assert.equal(recovered.bot.id, first.bot.id);
+    assert.equal(recovered.bot.sessionId, first.bot.sessionId, "the host replayed the original spawn");
+    return `session ${recovered.bot.sessionId} recovered`;
+  });
+
+  await step("PI-BOT-cleanup-team-of-deleted-lead", async () => {
+    const lead2 = await agentSession("pi-bot E2E doomed lead", "ask");
+    const { turnId } = await host.call("session.beginTurn", { sessionId: lead2.id });
+    activeTurns.set(lead2.id, turnId);
+    const orphan = await tool("bot_create").execute({ name: "Orphan", role: "Outlives its lead" }, { sessionId: lead2.id, turnId });
+    await host.call("session.endTurn", { turnId, status: "completed", createNotification: false });
+    activeTurns.delete(lead2.id);
+    await host.call("session.delete", { id: lead2.id });
+    const command = runtime.getCommands().find((entry) => entry.id === "pi-bot.cleanupOrphanedTeams");
+    assert.ok(command, "the cleanup command is registered");
+    await command.run();
+    assert.match(toasts.at(-1).message, /removed 1 bot record\(s\) from 1 team\(s\)/);
+    const stored = JSON.parse(readFileSync(join(desktopDir, "plugins", "data", PLUGIN_ID, "bots.json"), "utf8"));
+    assert.equal(stored.bots.some((bot) => bot.ownerSessionId === lead2.id), false, "the orphaned record is gone");
+    assert.ok(stored.bots.some((bot) => bot.ownerSessionId === lead.id), "the live lead's team is kept");
+    const sessions = (await host.call("session.list")).sessions;
+    assert.ok(sessions.some((session) => session.id === orphan.bot.sessionId), "the bot session is kept");
+    return toasts.at(-1).message;
   });
 
   await step("PI-BOT-stale-panel-refused", async () => {

@@ -28,6 +28,28 @@ const REMINDER_MAX_BYTES = 4000;
 const PERSONA_TRUNCATION_MARKER = " … [persona truncated; the full text is in this session's first message]";
 const TEAM_RULES =
   "Team rules: do only work the lead assigns through bot messages; do not create, message, list, or manage other bots; finish each task with a short, self-contained report.";
+const CLEANUP_COMMAND_ID = "pi-bot.cleanupOrphanedTeams";
+// Lead-existence reads run in small batches so a large store cannot flood
+// the host within the command's 30-second budget.
+const CLEANUP_BATCH = 8;
+const CLEANUP_STRINGS = {
+  en: {
+    title: "PI Bot: Clean up teams of deleted lead sessions",
+    unavailable: "PI Bot: the team store is unavailable, so nothing was cleaned up.",
+    none: "PI Bot: no teams of deleted lead sessions were found.",
+    done: "PI Bot: removed {bots} bot record(s) from {teams} team(s) whose lead session was deleted. Bot sessions were kept.",
+    skipped: " {n} team(s) were skipped because they could not be checked or are busy; run the command again later.",
+    failed: "PI Bot: cleanup failed and nothing was removed: {message}",
+  },
+  zh: {
+    title: "PI Bot：清理已删除主会话的团队",
+    unavailable: "PI Bot：团队数据不可用，未做任何清理。",
+    none: "PI Bot：没有发现主会话已删除的团队。",
+    done: "PI Bot：已从 {teams} 个主会话已删除的团队中移除 {bots} 条 Bot 记录，Bot 会话均已保留。",
+    skipped: "另有 {n} 个团队无法检查或正忙，已跳过，请稍后再运行。",
+    failed: "PI Bot：清理失败，未移除任何记录：{message}",
+  },
+};
 const LIMITS = {
   name: 48,
   role: 80,
@@ -367,6 +389,12 @@ function publicBot(bot) {
   return view;
 }
 
+/** Stable bot id for a caller idempotency key, scoped to the lead session. */
+function keyedBotId(ownerSessionId, createKey) {
+  const digest = crypto.createHash("sha256").update(`${ownerSessionId}\u0000${createKey}`).digest("hex");
+  return `bot-${digest.slice(0, 12)}`;
+}
+
 function truncateTitle(text) {
   return text.length <= LIMITS.title ? text : `${text.slice(0, LIMITS.title - 1)}…`;
 }
@@ -514,6 +542,34 @@ async function handleCreate(args, ctx) {
   const initialTask = parseOptionalText(args?.initialTask, "initialTask", LIMITS.message);
   const modelKey = parseOptionalText(args?.modelKey, "modelKey", LIMITS.modelKey);
   const thinkingLevel = parseThinkingLevel(args?.thinkingLevel);
+  const createKey = parseOptionalText(args?.idempotencyKey, "idempotencyKey", LIMITS.idempotencyKey);
+  if (createKey !== undefined && CONTROL_CHARS.test(createKey)) {
+    fail("INVALID_ARGUMENT", "idempotencyKey must not contain control characters");
+  }
+
+  // A caller key names one creation: the bot id (and so the host spawn key)
+  // is derived from it, so a retry after a lost response or a failed save
+  // returns the same bot and session instead of a duplicate.
+  const id = createKey ? keyedBotId(ownerSessionId, createKey) : `bot-${crypto.randomBytes(6).toString("hex")}`;
+  if (createKey) {
+    const prior = state.bots.find((bot) => bot.id === id);
+    if (prior) {
+      const same =
+        prior.ownerSessionId === ownerSessionId &&
+        prior.name === name &&
+        prior.role === role &&
+        prior.persona === persona &&
+        (modelKey === undefined || prior.modelKey === modelKey) &&
+        (thinkingLevel === undefined || prior.thinkingLevel === thinkingLevel);
+      if (!same) {
+        fail(
+          "BOT_IDEMPOTENCY_CONFLICT",
+          `idempotencyKey "${createKey}" already created bot "${prior.name}" with different settings. Use a new key for a different bot.`,
+        );
+      }
+      return { ok: true, bot: publicBot(prior), replayed: true };
+    }
+  }
 
   const lowerName = name.toLowerCase();
   const lockKey = `${ownerSessionId}\u0000${lowerName}`;
@@ -534,7 +590,6 @@ async function handleCreate(args, ctx) {
   creatingNames.add(lockKey);
   pendingCreates.set(ownerSessionId, (pendingCreates.get(ownerSessionId) || 0) + 1);
   try {
-    const id = `bot-${crypto.randomBytes(6).toString("hex")}`;
     const spawnArgs = {
       task: buildBootstrapPrompt({ name, role, persona, initialTask }),
       title: sessionTitleFor(name, role),
@@ -587,9 +642,12 @@ async function handleCreate(args, ctx) {
       const index = state.bots.indexOf(record);
       if (index >= 0) state.bots.splice(index, 1);
       console.error("[pi-bot] Failed to persist a newly created bot", describeError(error));
+      const retry = createKey
+        ? " Retry bot_create with the same idempotencyKey to add this session to the team."
+        : " The team may forget it after a restart; pass an idempotencyKey to bot_create so a retry can recover the session.";
       fail(
         "BOT_PERSIST_FAILED",
-        `Bot "${name}" was created in session ${delivery.sessionId}, but saving the bot team failed (${describeError(error)}). The session still exists; the team may forget it after a restart.`,
+        `Bot "${name}" was created in session ${delivery.sessionId}, but saving the bot team failed (${describeError(error)}). The session still exists.${retry}`,
       );
     }
 
@@ -933,6 +991,7 @@ const TOOL_SPECS = [
         initialTask: { type: "string", maxLength: 32000, description: "Optional first task dispatched to the bot right after creation." },
         modelKey: { type: "string", maxLength: 200, description: "Optional model key (provider/model). The model must be enabled for AI delegation; omit to inherit." },
         thinkingLevel: { type: "string", enum: THINKING_LEVELS, description: "Optional thinking level for the bot's model." },
+        idempotencyKey: { type: "string", maxLength: 200, description: "Optional key naming this one creation. Retrying with the same key and settings returns the same bot (replayed: true) instead of creating a duplicate, including after a failed save." },
       },
       required: ["name", "role"],
     },
@@ -1057,6 +1116,13 @@ async function onLoad() {
       execute: spec.execute,
     });
   }
+  const strings = await cleanupStrings();
+  await pi.commands.register({
+    id: CLEANUP_COMMAND_ID,
+    title: strings.title,
+    keywords: ["pi-bot", "bot", "team", "cleanup", "orphan"],
+    run: runCleanupCommand,
+  });
   // Hosts without session context keep working; bots then rely on their
   // bootstrap message alone, as in v0.3.0.
   if (typeof pi.agent.setSessionContext === "function") {
@@ -1066,6 +1132,106 @@ async function onLoad() {
       console.error("[pi-bot] Session context is unavailable; bot personas will not survive compaction", describeError(error));
     }
   }
+}
+
+async function cleanupStrings() {
+  try {
+    const locale = await pi.app.getLocale();
+    return typeof locale === "string" && locale.toLowerCase().startsWith("zh") ? CLEANUP_STRINGS.zh : CLEANUP_STRINGS.en;
+  } catch {
+    return CLEANUP_STRINGS.en;
+  }
+}
+
+function fillTemplate(template, values) {
+  return template.replace(/\{(\w+)\}/g, (match, key) => (key in values ? String(values[key]) : match));
+}
+
+/** `"gone"` only on a host-confirmed NOT_FOUND; anything else keeps the team. */
+async function leadState(ownerSessionId) {
+  try {
+    await callCollaboration("status", { sessionId: ownerSessionId });
+    return "present";
+  } catch (error) {
+    return isHostNotFound(error) ? "gone" : "unknown";
+  }
+}
+
+/**
+ * Remove the records of teams whose lead session the host confirms is gone.
+ * Nothing can reach such a team again (tools and the panel are keyed by the
+ * lead session), so this is explicit, user-run maintenance: bot sessions are
+ * kept, unknown or busy teams are skipped, and one failed save restores all.
+ */
+async function cleanupOrphanedTeams() {
+  await ensureLoaded();
+  if (storeMode !== "ready") return { ok: false, code: storeError().code, removedTeams: 0, removedBots: 0, skippedTeams: 0 };
+  const owners = [...new Set(state.bots.map((bot) => bot.ownerSessionId))];
+  const states = [];
+  for (let index = 0; index < owners.length; index += CLEANUP_BATCH) {
+    const batch = owners.slice(index, index + CLEANUP_BATCH);
+    states.push(...(await Promise.all(batch.map(leadState))));
+  }
+  let skippedTeams = states.filter((value) => value === "unknown").length;
+  const orphanOwners = owners.filter((_owner, index) => states[index] === "gone");
+  const locked = [];
+  const removable = [];
+  for (const owner of orphanOwners) {
+    const team = ownedBots(owner);
+    if (pendingCreates.has(owner) || team.some((bot) => mutatingBots.has(bot.id))) {
+      skippedTeams += 1;
+      continue;
+    }
+    for (const bot of team) {
+      mutatingBots.add(bot.id);
+      locked.push(bot.id);
+    }
+    removable.push(...team);
+  }
+  try {
+    if (removable.length === 0) {
+      return { ok: true, removedTeams: 0, removedBots: 0, skippedTeams };
+    }
+    const removing = new Set(removable);
+    state.bots = state.bots.filter((bot) => !removing.has(bot));
+    try {
+      await persist();
+    } catch (error) {
+      // The removed records are locked, so nothing else touched them; put
+      // them back. Store order carries no meaning (readers sort by createdAt).
+      state.bots = state.bots.concat(removable);
+      return { ok: false, code: "BOT_PERSIST_FAILED", message: describeError(error), removedTeams: 0, removedBots: 0, skippedTeams };
+    }
+    const removedTeams = new Set(removable.map((bot) => bot.ownerSessionId)).size;
+    return { ok: true, removedTeams, removedBots: removable.length, skippedTeams };
+  } finally {
+    for (const id of locked) mutatingBots.delete(id);
+  }
+}
+
+async function runCleanupCommand() {
+  const strings = await cleanupStrings();
+  let result;
+  try {
+    result = await cleanupOrphanedTeams();
+  } catch (error) {
+    result = { ok: false, message: describeError(error), removedTeams: 0, removedBots: 0, skippedTeams: 0 };
+  }
+  let message;
+  let level = "info";
+  if (!result.ok && (result.code === "BOT_STORE_UNSUPPORTED_VERSION" || result.code === "BOT_STORE_UNREADABLE")) {
+    message = strings.unavailable;
+    level = "warn";
+  } else if (!result.ok) {
+    message = fillTemplate(strings.failed, { message: result.message || result.code || "" });
+    level = "error";
+  } else if (result.removedBots === 0) {
+    message = strings.none;
+  } else {
+    message = fillTemplate(strings.done, { bots: result.removedBots, teams: result.removedTeams });
+  }
+  if (result.skippedTeams > 0) message += fillTemplate(strings.skipped, { n: result.skippedTeams });
+  await pi.ui.showToast(message, level);
 }
 
 /**
@@ -1083,6 +1249,11 @@ async function onSessionContext(input, context) {
 }
 
 async function onUnload() {
+  try {
+    await pi.commands.unregister(CLEANUP_COMMAND_ID);
+  } catch (error) {
+    console.error("[pi-bot] Failed to unregister the cleanup command", describeError(error));
+  }
   for (const name of TOOL_NAMES) {
     try {
       await pi.agent.unregisterTool(name);

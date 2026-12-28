@@ -3,8 +3,8 @@
 - Status: Draft for review
 - Scope: product positioning, capability boundaries, architecture, data
   ownership, security, roadmap
-- Implementation baseline: `examples/plugins/pi-bot/` (v0.4.0 on branch
-  `feat/pi-bot-plugin`; steps 03–05 implemented)
+- Implementation baseline: `examples/plugins/pi-bot/` (v0.5.0 on branch
+  `feat/pi-bot-plugin`; steps 03–06 implemented)
 - Related design index: [README.md](README.md)
 
 ## 1. Summary
@@ -348,7 +348,7 @@ by the lead agent do not double-enqueue.
 | 03 | [03-lifecycle.md](03-lifecycle.md) | Bot rename/update/remove, deleted-session reconciliation, store versioning and degraded modes (implemented, v0.2.0) |
 | 04 | [04-team-ui.md](04-team-ui.md) | Degraded-store and missing-session states, stored permission-mode label, panel remove, roster cap 16, i18n, `bot_list` availability fix, `bot_remove` working check; event-driven roster dropped (no host event), completion notices decided (implemented, v0.3.0) |
 | 05 | [05-persona-memory.md](05-persona-memory.md) | Persona durability after compaction via the session-context reminder; Session Expert path evaluated and rejected for per-bot personas (implemented, v0.4.0) |
-| 06 | `06-distribution.md` | Installation/packaging story and discoverability in PI-Desktop |
+| 06 | [06-distribution.md](06-distribution.md) | Plugin-center distribution from this repository, skill activation fix, `engines`, orphaned-team cleanup command, create idempotency (implemented, v0.5.0; id and license left to the publisher) |
 | 07 | `07-validation.md` | Real-app acceptance scenarios, evidence reuse, release checklist |
 
 Each step's document is written before code for that step, and code changes
@@ -356,9 +356,11 @@ for a step land with that step's tests and link back to the document.
 
 ## 13. Open decisions
 
-1. **Distribution**: keep pi-bot in `examples/plugins/` as the reference
-   plugin, or package it as an installable deliverable. Recommendation:
-   stabilize lifecycle and UX first, then package in step 06.
+1. **Distribution**: **Resolved in step 06**
+   ([06-distribution.md](06-distribution.md)): the publisher account has no
+   upstream write access, so pi-bot is distributed as an installable
+   plugin through the plugin center from this repository. The published id
+   and license remain publisher decisions.
 2. **Cross-session teams**: v1 scopes teams to the owning lead session. Is a
    shareable team library required later? Recommendation: defer until the
    per-session model is validated.

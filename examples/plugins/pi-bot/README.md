@@ -8,7 +8,8 @@ back to the lead through session collaboration.
 ## What it adds
 
 - **Agent tools** (`plugin_local_pi_bot_*` prefix):
-  - `bot_create` — create a bot in this lead session's team, optionally with a first task
+  - `bot_create` — create a bot in this lead session's team, optionally with a
+    first task; pass `idempotencyKey` so a retry returns the same bot
   - `bot_list` — list the team with live session status (`available: false`
     only when the host confirms the session is gone, `null` when unknown)
   - `bot_update` — change a bot's name, role, or persona, syncing the session title by default
@@ -18,6 +19,10 @@ back to the lead through session collaboration.
   - `bot_result` — read the result of a dispatch or turn
   - `bot_cancel` — cancel a bot's running task while keeping its session
 - **Skill** `PI Bot Team` — tells the agent when and how to use the team
+- **Command** "PI Bot: Clean up teams of deleted lead sessions" — removes the
+  records of teams whose lead session no longer exists (confirmed by the
+  host); bot sessions are kept. Teams that cannot be checked or are busy
+  are skipped and reported.
 - **Session context** — restores each bot's name, role, persona, and team
   rules into its model context after every compaction, so long-running bots
   keep their identity
@@ -36,6 +41,10 @@ your local plugin sources.
 ## Permissions
 
 - `agent.tool.register` — register the eight bot tools
+- `agent.prompt.inject` — offer the `PI Bot Team` skill to the agent (when
+  to build a team, how to delegate, error meanings). If you decline it the
+  plugin still works, and the agent learns the rules from the tool
+  descriptions only.
 - `agent.modelContext` — supply the persona reminder through
   `onSessionContext`. The plugin answers only for its own bot sessions and
   only from its own team records; the host never shows it prompts,
@@ -97,3 +106,11 @@ your local plugin sources.
   omitting it inherits the configured subagent model.
 - The bot tools are hidden in Plan and Goal modes because they have no
   plan-safe actions.
+- Requires PI-Desktop `>=0.25.2-beta.2` (the oldest tested host). Persona
+  restoration needs a host with session context and is skipped otherwise.
+
+## Release notes and license
+
+See [CHANGELOG.md](CHANGELOG.md). The plugin is part of this repository and
+is covered by its [license](../../../LICENSE) until it is published with its
+own.
