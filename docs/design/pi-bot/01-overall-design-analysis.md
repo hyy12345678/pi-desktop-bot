@@ -387,8 +387,8 @@ for a step land with that step's tests and link back to the document.
 - [Resumable subagent delegations ADR](../../adr/0279-resumable-subagent-delegations.md)
 - [Session experts and task slots ADR](../../adr/session-experts-and-task-slots.md)
 - [IPC protocol, session collaboration section](../../spec/03-runtime/01-ipc-protocol.md)
-- Plugin implementation: [`examples/plugins/pi-bot/main.js`](../../../examples/plugins/pi-bot/main.js),
-  [`manifest.json`](../../../examples/plugins/pi-bot/manifest.json),
-  [`skills/pi-bot.md`](../../../examples/plugins/pi-bot/skills/pi-bot.md),
-  [`views/team.html`](../../../examples/plugins/pi-bot/views/team.html)
-- Tests: [`apps/desktop/test/plugin-pi-bot.test.mjs`](../../../apps/desktop/test/plugin-pi-bot.test.mjs)
+- Plugin implementation: `examples/plugins/pi-bot/main.js`,
+  `manifest.json` (`examples/plugins/pi-bot/manifest.json`),
+  `skills/pi-bot.md` (`examples/plugins/pi-bot/skills/pi-bot.md`),
+  `views/team.html` (`examples/plugins/pi-bot/views/team.html`)
+- Tests: `apps/desktop/test/plugin-pi-bot.test.mjs`

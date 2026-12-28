@@ -7,10 +7,10 @@
   `bot_update`, `bot_remove`, deleted-session reconciliation, store versioning
   and downgrade protection, and the Auto-mode creation policy decision
 - Implementation baseline:
-  [`examples/plugins/pi-bot/main.js`](../../../examples/plugins/pi-bot/main.js)
-  and [`manifest.json`](../../../examples/plugins/pi-bot/manifest.json) at
+  `examples/plugins/pi-bot/main.js`
+  and `manifest.json` (`examples/plugins/pi-bot/manifest.json`) at
   v0.2.0 (branch `feat/pi-bot-plugin`); tests in
-  [`apps/desktop/test/plugin-pi-bot.test.mjs`](../../../apps/desktop/test/plugin-pi-bot.test.mjs)
+  `apps/desktop/test/plugin-pi-bot.test.mjs`
 - Contract baseline: [02-contracts.md](02-contracts.md), synced to
   implementation v0.3.0.
 - Related design index: [README.md](README.md)

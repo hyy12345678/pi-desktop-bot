@@ -5,7 +5,7 @@
   agent tools, error mapping, team panel channels, idempotency and delivery
   rules, store versioning and degraded modes, and the plugin-local store
 - Implementation baseline: `examples/plugins/pi-bot/main.js` and
-  [`manifest.json`](../../../examples/plugins/pi-bot/manifest.json) on branch
+  `manifest.json` (`examples/plugins/pi-bot/manifest.json`) on branch
   `feat/pi-bot-plugin`
 - Lifecycle design that added the v0.2 surface:
   [03-lifecycle.md](03-lifecycle.md); team UI design that added the v0.3
@@ -70,12 +70,12 @@ Non-goals:
 
 | Layer | Source of truth |
 | --- | --- |
-| Agent tool names, schemas, risk | [`manifest.json`](../../../examples/plugins/pi-bot/manifest.json) and `pi.agent.registerTool` calls in [`main.js`](../../../examples/plugins/pi-bot/main.js) |
+| Agent tool names, schemas, risk | `manifest.json` (`examples/plugins/pi-bot/manifest.json`) and `pi.agent.registerTool` calls in `main.js` (`examples/plugins/pi-bot/main.js`) |
 | Input validation, limits, defaults | `main.js` handlers (the schema is advisory to the model) |
-| Host collaboration semantics | [`03-plugin-api.md`](../../spec/07-plugins/03-plugin-api.md) session collaboration section, [`packages/shared/src/session-collaboration.ts`](../../../packages/shared/src/session-collaboration.ts), [`crates/host-core/src/session_collaboration/mod.rs`](../../../crates/host-core/src/session_collaboration/mod.rs), [`apps/desktop/electron/main/services/session-collaboration.ts`](../../../apps/desktop/electron/main/services/session-collaboration.ts) |
+| Host collaboration semantics | [`03-plugin-api.md`](../../spec/07-plugins/03-plugin-api.md) session collaboration section, `packages/shared/src/session-collaboration.ts`, `crates/host-core/src/session_collaboration/mod.rs`, `apps/desktop/electron/main/services/session-collaboration.ts` |
 | Panel bridge and `session/open` rules | `03-plugin-api.md` plugin panel section |
 | Plugin data directory | [`11-plugin-storage-isolation.md`](../../spec/07-plugins/11-plugin-storage-isolation.md) |
-| Observed regression baseline | [`apps/desktop/test/plugin-pi-bot.test.mjs`](../../../apps/desktop/test/plugin-pi-bot.test.mjs) |
+| Observed regression baseline | `apps/desktop/test/plugin-pi-bot.test.mjs` |
 
 When the model ignores the JSON schema and calls a tool with other values,
 the handler checks still decide acceptance. The handler limits in section 5
