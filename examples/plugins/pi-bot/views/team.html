@@ -215,6 +215,9 @@
       let refreshTimer = null;
       let debounceTimer = null;
       let confirmingSessionId = null;
+      // A notice is kept as a builder over the current strings, so a language
+      // change re-renders it instead of leaving the old language on screen.
+      let noticeState = null;
       let confirmTimer = null;
       const busy = new Set();
       const notice = document.getElementById("notice");
@@ -241,6 +244,7 @@
             lang = nextLang;
             L = STRINGS[lang];
             render();
+            renderNotice();
           }
         }
       }
@@ -248,7 +252,8 @@
       bridge?.on("appearance:changed", applyAppearance);
       bridge?.invoke("app.getAppearance").then(applyAppearance).catch(() => applyAppearance(null));
 
-      function showNotice(text, isError) {
+      function renderNotice() {
+        const text = noticeState ? noticeState.build(L) : "";
         if (!text) {
           notice.hidden = true;
           notice.textContent = "";
@@ -257,7 +262,16 @@
         }
         notice.hidden = false;
         notice.textContent = text;
-        notice.className = isError ? "notice bad" : "notice";
+        notice.className = noticeState.isError ? "notice bad" : "notice";
+      }
+
+      function showNotice(build, isError) {
+        noticeState = build ? { build, isError } : null;
+        renderNotice();
+      }
+
+      function errorDetail(error) {
+        return error && error.message ? error.message : String(error);
       }
 
       function statusLabel(status) {
@@ -477,9 +491,12 @@
             sessionId: bot.sessionId,
             ownerSessionId: sessionId,
           });
-          showNotice(response && response.ok === false ? `${L.failure}${response.message || response.code || ""}` : L.opened, Boolean(response && response.ok === false));
+          const failed = Boolean(response && response.ok === false);
+          const detail = failed ? response.message || response.code || "" : "";
+          showNotice((S) => (failed ? `${S.failure}${detail}` : S.opened), failed);
         } catch (error) {
-          showNotice(`${L.failure}${error && error.message ? error.message : error}`, true);
+          const detail = errorDetail(error);
+          showNotice((S) => `${S.failure}${detail}`, true);
         } finally {
           busy.delete(bot.sessionId);
           render();
@@ -494,12 +511,14 @@
         try {
           const response = await bridge.invoke("pi-bot.stop", { sessionId: bot.sessionId });
           if (response && response.ok === false) {
-            showNotice(`${L.failure}${response.message || response.code || ""}`, true);
+            const detail = response.message || response.code || "";
+            showNotice((S) => `${S.failure}${detail}`, true);
           } else {
-            showNotice(L.stopped, false);
+            showNotice((S) => S.stopped, false);
           }
         } catch (error) {
-          showNotice(`${L.failure}${error && error.message ? error.message : error}`, true);
+          const detail = errorDetail(error);
+          showNotice((S) => `${S.failure}${detail}`, true);
         } finally {
           busy.delete(bot.sessionId);
           render();
@@ -543,15 +562,15 @@
             ownerSessionId: sessionId,
           });
           if (response && response.ok === false) {
-            showNotice(
-              response.code === "BOT_RUNNING" ? L.removeBusy : `${L.failure}${response.message || response.code || ""}`,
-              true,
-            );
+            const busyBot = response.code === "BOT_RUNNING";
+            const detail = response.message || response.code || "";
+            showNotice((S) => (busyBot ? S.removeBusy : `${S.failure}${detail}`), true);
           } else {
-            showNotice(L.removed, false);
+            showNotice((S) => S.removed, false);
           }
         } catch (error) {
-          showNotice(`${L.failure}${error && error.message ? error.message : error}`, true);
+          const detail = errorDetail(error);
+          showNotice((S) => `${S.failure}${detail}`, true);
         } finally {
           busy.delete(bot.sessionId);
           render();
@@ -560,7 +579,7 @@
       }
 
       refreshButton.addEventListener("click", () => {
-        showNotice("", false);
+        showNotice(null, false);
         refresh(true);
       });
       bridge?.on("session:turnEnded", () => scheduleRefresh(400));

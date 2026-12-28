@@ -7,6 +7,8 @@
   A development install under the old id keeps its own team; see the README
   to carry it over.
 - The package ships the LGPL-3.0 license.
+- Team panel: a notice shown before a language change now switches to the
+  new language too.
 - The PI Bot Team skill now reaches the agent. Earlier versions declared it
   without `agent.prompt.inject`, so the host skipped it.
 - `bot_create` accepts `idempotencyKey`. Retrying with the same key returns
