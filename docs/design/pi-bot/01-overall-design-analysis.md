@@ -349,7 +349,7 @@ by the lead agent do not double-enqueue.
 | 04 | [04-team-ui.md](04-team-ui.md) | Degraded-store and missing-session states, stored permission-mode label, panel remove, roster cap 16, i18n, `bot_list` availability fix, `bot_remove` working check; event-driven roster dropped (no host event), completion notices decided (implemented, v0.3.0) |
 | 05 | [05-persona-memory.md](05-persona-memory.md) | Persona durability after compaction via the session-context reminder; Session Expert path evaluated and rejected for per-bot personas (implemented, v0.4.0) |
 | 06 | [06-distribution.md](06-distribution.md) | Plugin-center distribution from this repository, skill activation fix, `engines`, orphaned-team cleanup command, create idempotency (implemented, v0.5.0; id and license left to the publisher) |
-| 07 | `07-validation.md` | Real-app acceptance scenarios, evidence reuse, release checklist |
+| 07 | [07-validation.md](07-validation.md) | Acceptance suites (real host, live compaction with a local model, Electron panel), release checklist, remaining gaps (partly done) |
 
 Each step's document is written before code for that step, and code changes
 for a step land with that step's tests and link back to the document.

@@ -6,7 +6,7 @@
   `../pi-desktop-bot-worktrees/pi-bot-plugin` on macOS)
 - Remote: pushed to `origin/feat/pi-bot-plugin` (head `73cdd3ab8`); no PR yet
 - Base: `origin/main` (`c727cbef3`)
-- Phase: steps 01–06 done (v0.5.0 committed locally, not pushed); step 07 not started
+- Phase: steps 01–06 done, step 07 partly done (v0.5.0 committed locally, not pushed)
 - Last updated: after implementing step 04 (v0.3.0)
 
 ## Step status
@@ -19,7 +19,7 @@
 | 04 | [04-team-ui.md](04-team-ui.md) | Implemented + verified (v0.3.0) | Degraded-store display, read-only permission-mode label (app copy, cached `session/list`), missing-session cleanup, two-step panel remove (session kept, refused while running), roster cap 16, i18n, `bot_list` availability fix; no event-driven roster |
 | 05 | [05-persona-memory.md](05-persona-memory.md) | Implemented + verified (v0.4.0) | Session-context persona reminder per context window (`agent.modelContext`, key `pi-bot.persona.v1`, ≤ 4,000 bytes); Session Expert and per-send prefix rejected; `bot_update` stays metadata-only |
 | 06 | [06-distribution.md](06-distribution.md) | Implemented + verified (v0.5.0); publishing prepared, not executed | No upstream write access → plugin center from this repo; skill was inert without `agent.prompt.inject` (fixed); `engines` `>=0.25.2-beta.2`; orphaned-team cleanup command; `bot_create` `idempotencyKey`; plugin CHANGELOG |
-| 07 | `07-validation.md` | Not started | Real-app acceptance scenarios, evidence reuse, release checklist |
+| 07 | [07-validation.md](07-validation.md) | Partly done | No-cost acceptance automated: live compaction with a local model fixture (4/4) and Electron panel (3/3); live provider, packaged-app dialogs, and Windows run remain |
 
 ## Implementation baseline
 
@@ -61,6 +61,9 @@
 | `node --test apps/desktop/test/plugin-pi-bot.test.mjs` | 54/54 passing | Step 06 (v0.5.0), macOS |
 | `node scripts/e2e-pi-bot.mjs` | 13/13 passing | Step 06 (v0.5.0), macOS, adds skill, keyed-create replay, orphan cleanup |
 | `pi-plugin check` / `pi-plugin pack` | OK, no `skills-inert` warning | Step 06 |
+| `node scripts/e2e-pi-bot-compaction.mjs` (real sidecar + host, local model fixture) | 4/4 passing | Step 07, macOS |
+| `node scripts/e2e-pi-bot-panel.mjs` (Electron/Chromium, real bridge) | 3/3 passing | Step 07, macOS; found and fixed a stale-language notice |
+| `node --test apps/desktop/test/plugin-pi-bot.test.mjs` | 55/55 passing | Step 07 (tool-name guard added) |
 
 Reuse rule: do not repeat a validation whose code and fixtures are unchanged;
 cite the recorded result instead. Add new tests at the lowest level that
@@ -337,9 +340,10 @@ DOM level. Next:
    macOS (evidence above). Re-run it on Windows after a handoff.
 3. Done: step 05 (v0.4.0), see [05-persona-memory.md](05-persona-memory.md).
 4. Done: step 06 (v0.5.0), see [06-distribution.md](06-distribution.md).
-5. Step 07: real-app acceptance inside Electron and one live compaction
-   (needs authorization for a provider and its cost); publisher decisions
-   in 06 §7 (id, license) before the first public release.
+5. Done: id `io.github.hyy12345678.pi-bot` and LGPL-3.0 license (06 §7).
+6. Step 07 partly done ([07-validation.md](07-validation.md)): remaining
+   are one live-provider compaction (needs authorization and cost), the
+   packaged-app permission dialogs, and the Windows run.
 
 Residual gaps, not blocking step 04:
 - `version < STORE_VERSION` migration chain not implemented (no older
@@ -406,3 +410,8 @@ Residual gaps, not blocking step 04:
   `agent.prompt.inject`; `engines` `>=0.25.2-beta.2`; orphaned-team cleanup
   command; `bot_create` `idempotencyKey` with host spawn-ledger recovery;
   plugin CHANGELOG; 54/54 plugin tests, 13/13 real-host E2E.
+- Publisher decisions: id `io.github.hyy12345678.pi-bot`, LGPL-3.0 license
+  file, tool-name guard test.
+- Step 07 (partial): `07-validation.md`; `scripts/e2e-pi-bot-compaction.mjs`
+  (4/4) and `scripts/e2e-pi-bot-panel.mjs` (3/3); fixed panel notices that
+  kept the old language after a locale change.
