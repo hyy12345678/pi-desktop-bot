@@ -1,14 +1,15 @@
 # PI Bot Team — Tool, Error, Panel, and Persistence Contracts
 
-- Status: Draft for review (synced to implementation v0.2.0)
-- Scope: the observable contract of `examples/plugins/pi-bot` v0.2.0 — eight
+- Status: Draft for review (synced to implementation v0.3.0)
+- Scope: the observable contract of `examples/plugins/pi-bot` v0.3.0 — eight
   agent tools, error mapping, team panel channels, idempotency and delivery
   rules, store versioning and degraded modes, and the plugin-local store
 - Implementation baseline: `examples/plugins/pi-bot/main.js` and
   [`manifest.json`](../../../examples/plugins/pi-bot/manifest.json) on branch
   `feat/pi-bot-plugin`
 - Lifecycle design that added the v0.2 surface:
-  [03-lifecycle.md](03-lifecycle.md)
+  [03-lifecycle.md](03-lifecycle.md); team UI design that added the v0.3
+  surface: [04-team-ui.md](04-team-ui.md)
 - Related design index: [README.md](README.md)
 - Previous step:
   [01-overall-design-analysis.md](01-overall-design-analysis.md)
@@ -26,13 +27,14 @@ The plugin has three contract surfaces:
 1. **Agent tools** — `bot_create`, `bot_list`, `bot_update`, `bot_remove`,
    `bot_send`, `bot_status`, `bot_result`, `bot_cancel`.
 2. **Team panel channels** — `pi-bot.roster`, `pi-bot.open-session`,
-   `pi-bot.stop`, invoked through `window.pluginBridge.invoke`.
+   `pi-bot.stop`, `pi-bot.remove`, invoked through
+   `window.pluginBridge.invoke`.
 3. **Plugin-local persistence** — `bots.json` under the plugin data directory.
 
 Everything else (session creation, message delivery, permissions, turn
 status, session rename/delete) remains owned by PI-Desktop host-core and
 Electron, and is reached through `session/collaboration/*`, `session/rename`,
-`session/delete`, and `session/open`.
+`session/delete`, `session/open`, and the read-only `session/list`.
 
 ## 2. Goals and non-goals
 
@@ -277,6 +279,21 @@ to `BOT_LIST_FAILED` (prefix `Could not list live sessions`). The response
 is joined to the caller's team by `sessionId`; sessions not in the team are
 ignored and never exposed.
 
+The collaboration list is a bounded discovery window, not an index: the
+host returns at most the 100 most recently updated sessions and skips
+sessions whose tool policy is not Agent (`MAX_DISCOVERABLE_SESSIONS`,
+`projections.rs::list_scan`). For each team bot the list omits (at most
+16), the plugin calls `session/collaboration/status` with
+`{ sessionId }`, concurrently:
+
+| Status read | `available` | `live` | `liveError` |
+| --- | --- | --- | --- |
+| succeeds | `true` | built from the status summary (`title`, `status`, model fields when present; no `updatedAt`) | absent |
+| host `NOT_FOUND` | `false` | `null` | absent |
+| any other failure | `null` | `null` | `{ code: errorCode(error) \|\| "BOT_STATUS_FAILED", message }` |
+
+A per-bot status failure never fails `bot_list`.
+
 Returns:
 
 ```json
@@ -310,12 +327,17 @@ Returns:
 ```
 
 - `bots` is sorted by `createdAt` string ascending and includes every bot in
-  the team (no 12-entry cap on this tool).
-- `live` is `null` when the host list does not include the bot's session;
-  otherwise it is the object shown above with only the fields present on the
-  host list item.
-- `available` is `live !== null`. It is added only by `bot_list` and is not
-  part of `publicBot`.
+  the team.
+- `live` comes from the collaboration list item (with `updatedAt`) or, for
+  bots outside the list, from the status summary (without `updatedAt`);
+  only fields present on the source are included.
+- `available` is `true | false | null`: `false` only when the host
+  confirmed the session is gone, `null` when it could not be checked. It and
+  `liveError` are added only by `bot_list` and are not part of `publicBot`.
+- History: v0.2.0 set `available = live !== null` from the collaboration
+  list alone, so a live bot outside the discovery window was reported
+  `available: false` and the skill told the lead to remove it. v0.3.0
+  fixed this ([04-team-ui.md](04-team-ui.md) §4.10).
 - Host-only fields (`createdBySession`, `createdSessions`, previews,
   project paths, transcripts) are never forwarded.
 
@@ -504,7 +526,14 @@ Behaviour and side-effect ordering:
 1. Ensure loaded, resolve lead context, assert store ready.
 2. Parse inputs, then find the bot (`BOT_NOT_FOUND` if absent).
 3. Lock the bot (`BOT_BUSY` if an update or remove is already in flight).
-4. When `deleteSession` is true, call `session/delete` with
+4. Check that the bot is not working: call `session/collaboration/status`
+   with `{ sessionId }`. `running`, `queued`, or `waiting_permission` fails
+   `BOT_RUNNING` (`Bot "<name>" is still working (<status>). Stop it with
+   bot_cancel or from the team panel, then remove it.`). Host `NOT_FOUND`
+   continues (missing-session cleanup). Any other failure maps through
+   `hostFailure` with fallback `BOT_STATUS_FAILED` (prefix `Could not check
+   whether bot "<name>" is working`). The record is kept on every failure.
+5. When `deleteSession` is true, call `session/delete` with
    `[bot.sessionId]` and `confirm: true`; the host then asks the user (the
    plugin never sets `offerSession`; `session/delete` is not rememberable).
    - A thrown error maps through `hostFailure` with fallback
@@ -516,19 +545,26 @@ Behaviour and side-effect ordering:
      `{ ok: false }` → `"already-missing"` (session already gone), any other
      response → `BOT_DELETE_FAILED` (`The host did not confirm deleting the
      bot session`). The record is kept on failure.
-5. Remove the record from memory and persist. On persist failure, re-insert
-   the record at its original index and fail with `BOT_PERSIST_FAILED`. If
-   the session was already deleted, the message adds that the session is
-   gone and repeating `bot_remove` clears the record.
-6. Return:
+6. Remove the record from memory and persist (shared `removeRecord`
+   helper; the caller holds the lock). On persist failure, re-insert the
+   record at its original index and fail with `BOT_PERSIST_FAILED`. If the
+   session was already deleted, the message adds that the session is gone
+   and repeating `bot_remove` clears the record.
+7. Return:
 
 ```json
 { "ok": true, "removed": { "...": "public bot fields" }, "sessionOutcome": "kept | deleted | already-missing" }
 ```
 
 Removing the record frees the bot's name and team slot immediately. A bot
-session that is missing from the host does not block removal: without
-`deleteSession`, no host call is made.
+session that is missing from the host does not block removal: the status
+read reports `NOT_FOUND` and, without `deleteSession`, no other host call is
+made. The host's own `AGENT_BUSY` refusal of `session/delete` remains a
+second layer for a bot that starts working after the status read.
+
+Removal cannot be undone by the plugin: records bind to sessions only by
+exact id and no tool re-adopts an existing session, so the persona and the
+team link are lost even when the session is kept.
 
 ### 5.9 Public bot shape
 
@@ -552,7 +588,8 @@ the panel:
 ```
 
 `ownerSessionId` is internal and never returned. `bot_list` entries add
-`live` and `available`; other tools return the plain shape.
+`live`, `available`, and optional `liveError`; other tools return the plain
+shape.
 
 ### 5.10 Store readiness guard on tools
 
@@ -575,23 +612,24 @@ with `INVALID_ARGUMENT`.
 | --- | --- | --- |
 | `INVALID_ARGUMENT` | Missing lead context; malformed, too long, or empty input; invalid enum or boolean; control characters in name/role; `bot_update` with no updatable field | All tools; panel input validation |
 | `PERMISSION_DENIED` | Caller session is a recorded bot session | All tools |
-| `BOT_NOT_FOUND` | Bot reference not in the caller's team; panel open/stop target mismatch | update, remove, send, status, result, cancel; panel |
+| `BOT_NOT_FOUND` | Bot reference not in the caller's team; panel open/stop/remove target mismatch | update, remove, send, status, result, cancel; panel |
 | `BOT_NAME_TAKEN` | Name already used in the team, or a concurrent create holds the same name for the same lead | create, update |
-| `BOT_BUSY` | An update or remove is already in flight for this bot | update, remove |
+| `BOT_BUSY` | An update or remove is already in flight for this bot | update, remove; panel remove |
+| `BOT_RUNNING` | The bot's collaboration status is `running`, `queued`, or `waiting_permission` | remove; panel remove |
 | `BOT_LIMIT_REACHED` | Team has 16 bots, including in-flight creates | create |
 | `BOT_SPAWN_FAILED` | Spawn rejected without a usable host code, or host response is malformed | create |
 | `BOT_RENAME_FAILED` | `session/rename` failed without a usable host code | update |
 | `BOT_SESSION_MISSING` | `session/rename` reported the bot session no longer exists (`ok` not true) | update |
 | `BOT_DELETE_FAILED` | `session/delete` failed without a usable host code, or returned an unrecognised response | remove |
-| `BOT_PERSIST_FAILED` | Store write failed after the in-memory mutation (record rolled back; for update also the previous title restored when possible) | create, update, remove |
+| `BOT_PERSIST_FAILED` | Store write failed after the in-memory mutation (record rolled back; for update also the previous title restored when possible) | create, update, remove; panel remove |
 | `BOT_STORE_UNSUPPORTED_VERSION` | Store file has a `version` newer than this build (`version > 1`) | All tools; all panel channels |
 | `BOT_STORE_UNREADABLE` | Store file could not be read or loaded, or has an unsupported older format | All tools; all panel channels |
 | `BOT_LIST_FAILED` | Host list failed without a usable host code | list |
 | `BOT_SEND_FAILED` | Host send failed without a usable host code | send |
-| `BOT_STATUS_FAILED` | Host status failed without a usable host code | status; panel roster entry fallback |
+| `BOT_STATUS_FAILED` | Host status failed without a usable host code | status; remove working check; `bot_list` `liveError` fallback; panel roster entry fallback; panel remove |
 | `BOT_RESULT_FAILED` | Host result failed without a usable host code | result |
 | `BOT_CANCEL_FAILED` | Host cancel failed without a usable host code | cancel; panel stop fallback |
-| `BOT_STALE_SESSION` | Panel's session id is not the active session, or no active session is readable | panel roster, panel stop |
+| `BOT_STALE_SESSION` | Panel's session id is not the active session, or no active session is readable | panel roster, panel stop, panel remove |
 | `NOT_FOUND` | Unknown panel channel | panel |
 | `BOT_FAILED` | Unexpected panel error without a usable code | panel |
 
@@ -653,7 +691,9 @@ host handles before `onPanelInvoke`.
 
 ### 7.1 `pi-bot.roster`
 
-- Payload: `{ sessionId }` — the **lead/owner** session id.
+- Payload: `{ sessionId, refresh? }` — `sessionId` is the **lead/owner**
+  session id; `refresh: true` (sent only by the Refresh button) bypasses the
+  permission-mode cache.
 - Behaviour:
   1. Trim and require `sessionId`; otherwise fail `INVALID_ARGUMENT`
      (`sessionId is required`).
@@ -665,27 +705,42 @@ host handles before `onPanelInvoke`.
      is treated as `null`, so the panel shows the stale-session state.
   4. If the store is in a degraded mode, fail with the recorded issue code
      (`BOT_STORE_UNSUPPORTED_VERSION` or `BOT_STORE_UNREADABLE`).
-  5. Take the team's bots sorted by `createdAt` ascending, capped at 12.
-  6. Query `status` for each of the capped bots concurrently. A per-bot
-     status failure does not fail the roster; that entry gets
-     `status: null` and `error: { code, message }`.
+  5. Take the team's bots sorted by `createdAt` ascending, capped at 16
+     (`MAX_ROSTER_ENTRIES` equals `MAX_BOTS_PER_OWNER`).
+  6. Query `status` for each bot concurrently. A per-bot status failure
+     does not fail the roster; that entry gets `status: null` and
+     `error: { code, message }`. A missing session reports host
+     `NOT_FOUND`.
+  7. In parallel, read stored permission modes with one
+     `session/list` call (`args: []`, read operation, no consent), cached
+     in the plugin process for 60 seconds. The cache is bypassed by
+     `refresh: true` and by any roster bot created after the cached read
+     that is missing from it. A failed read clears the cache and yields
+     `null` labels; it never fails the roster. Each entry gets
+     `permissionMode`: the bot session's stored mode matched by
+     `session.id`, or `null`.
 - Result:
 
 ```json
 {
   "ok": true,
   "sessionId": "lead session id",
-  "total": 13,
+  "total": 2,
   "bots": [
-    { "bot": { "...": "public bot fields" }, "status": { "...": "host summary" } },
-    { "bot": { "...": "public bot fields" }, "status": null, "error": { "code": "...", "message": "..." } }
+    { "bot": { "...": "public bot fields" }, "status": { "...": "host summary" }, "permissionMode": "inherit" },
+    { "bot": { "...": "public bot fields" }, "status": null, "error": { "code": "NOT_FOUND", "message": "..." }, "permissionMode": null }
   ]
 }
 ```
 
-- `total` is the full team size; `bots` may contain fewer than `total`
-  entries when the team exceeds 12 bots. `bots` order is `createdAt`
-  ascending over the stored strings.
+- `total` is the full team size. The roster cap equals the team cap, so
+  `bots` holds every bot unless a store was edited outside the plugin.
+  `bots` order is `createdAt` ascending over the stored strings.
+- `permissionMode` is the stored value (`inherit`, `ask`, `accept-edits`,
+  `auto`, or a future host value). Spawn copies the lead's stored mode
+  once; later changes in the bot session are reflected after the cache
+  expires. `inherit` means the app default at check time, not the lead's
+  current mode. The label never claims the effective mode.
 
 ### 7.2 `pi-bot.open-session`
 
@@ -740,18 +795,68 @@ host handles before `onPanelInvoke`.
   message }`.
 - The bot session and record are kept.
 
-### 7.4 Panel behaviour around the contract
+### 7.4 `pi-bot.remove`
 
-- The page refreshes the roster on load and by a 15-second polling timer,
-  and debounces a refresh shortly after actions. It stops timers and
-  listeners on `pagehide`. Stale in-flight roster responses are discarded
-  by a sequence counter.
-- Failure rendering: `BOT_STALE_SESSION` shows the localized stale-session
-  text; other failures show the response message or the generic unknown
-  failure text. A `response.ok === false` from open or stop is shown as a
+- Payload: `{ sessionId, ownerSessionId }`, the same shape as
+  `pi-bot.open-session`: `sessionId` is the **bot's** session id,
+  `ownerSessionId` the panel's lead session id.
+- Behaviour:
+  1. Trim and require both fields; otherwise fail `INVALID_ARGUMENT`
+     (`sessionId and ownerSessionId are required`).
+  2. Ensure the store is loaded.
+  3. Read the active session. If it is not `ownerSessionId` (including an
+     unreadable active session), fail `BOT_STALE_SESSION` (`This team panel
+     belongs to a session that is no longer active.`).
+  4. If the store is in a degraded mode, fail with the recorded issue code.
+  5. Find the stored bot whose `sessionId` and `ownerSessionId` both match;
+     otherwise fail `BOT_NOT_FOUND` (`This bot is not part of the given
+     team.`). Steps 1–5 make no host call.
+  6. Lock the bot (`BOT_BUSY` if held).
+  7. Run the same working check as `bot_remove` (§5.8 step 4): `BOT_RUNNING`
+     for a working bot, continue on host `NOT_FOUND`, otherwise pass the
+     host code through (`BOT_STATUS_FAILED` fallback).
+  8. Remove the record with the shared `removeRecord` helper; on persist
+     failure the record is restored and the channel fails
+     `BOT_PERSIST_FAILED` (`Could not remove bot "<name>" from the team
+     (...)`).
+- Result: `{ ok: true, removed: <public bot>, sessionOutcome: "kept" }`.
+- The bot session is never deleted or changed and no consent is asked.
+  Session deletion stays on `bot_remove { deleteSession: true }`.
+
+### 7.5 Panel behaviour around the contract
+
+- The page refreshes the roster on load and by a 15-second polling timer
+  while visible, on `session:turnEnded` (400 ms), `session:activated`
+  (250 ms), and `visibilitychange` (100 ms), and 400 ms after stop and
+  remove. Open does not refresh by itself; the activation event does. The
+  Refresh button sends `refresh: true`. `pagehide` clears the polling,
+  debounce, and confirmation timers. Stale in-flight roster responses are
+  discarded by a sequence counter.
+- States: no `piSessionId` → "not bound"; `BOT_STALE_SESSION` → the
+  localized stale-session text; `BOT_STORE_UNSUPPORTED_VERSION` /
+  `BOT_STORE_UNREADABLE` → "Team data unavailable" with a code-specific
+  hint and no cards; other failures → the response message or the generic
+  failure text; then loading, empty, and cards.
+- Cards: a missing session (`status: null` and `error.code ===
+  "NOT_FOUND"`) shows a "Session unavailable" badge and hint, with Open and
+  Stop disabled and Remove enabled. A known `permissionMode` shows a muted
+  label using the app's `chat.permission*` copy (Default / Ask every time /
+  Accept edits / Auto; 跟随默认 / 每次询问 / 允许编辑 / 全自动); unknown or
+  `null` shows no label.
+- Remove is two-step: the first click turns the button into "Confirm
+  remove" for 5 seconds and focuses it (focus survives re-renders); a
+  second click sends `pi-bot.remove`. Arming another card, open, stop, the timeout, or a
+  refresh that no longer lists the bot or shows it working cancels the
+  confirmation. Remove is disabled while the card's status is `running`,
+  `queued`, or `waiting_permission`. `BOT_RUNNING` shows "Stop the bot
+  before removing it."; success shows that the session is kept as a normal
+  session.
+- A `response.ok === false` from open, stop, or remove is shown as a
   notice; any other truthy value is treated as success.
-- The page uses the host appearance API (`app.getAppearance`) and stores the
-  panel language choice in `localStorage` under `pi-bot:lang`.
+- Language: the inline `STRINGS` dictionary has `en` and `zh` entries; any
+  `zh*` locale selects `zh`. The page starts from `navigator.language`,
+  then follows `app.getAppearance().locale` and `appearance:changed`. There
+  is no `localStorage` language key and no picker.
 
 ## 8. Store format, recovery, and consistency
 
@@ -895,16 +1000,17 @@ Write rules:
 | Plugin entry point | Host operation | Payload sent | Result handling |
 | --- | --- | --- | --- |
 | `bot_create` | `session/collaboration/spawn` | `task`, `title`, `notifyOnCompletion: false`, `idempotencyKey`, optional `modelKey`, optional `thinkingLevel` | Requires `sessionId` and `messageId`; reads `status`, `turnId?`, `modelKey?`, `thinkingLevel?`; wraps into `firstDispatch` |
-| `bot_list` | `session/collaboration/list` | `{}` | Indexes `sessions` by `sessionId`; exposes a bounded `live` view |
+| `bot_list` | `session/collaboration/list`, then `session/collaboration/status` per team bot the list omits | `{}`; `{ sessionId }` | Indexes `sessions` by `sessionId`; exposes a bounded `live` view; status fallback sets `available` `true` / `false` (`NOT_FOUND`) / `null` + `liveError` |
 | `bot_send` | `session/collaboration/send` | `sessionId`, `content`, `kind`, `notifyOnCompletion`, `delivery`, optional `idempotencyKey` | Reads `messageId`, `status`, `turnId?` |
 | `bot_status` | `session/collaboration/status` | `sessionId` | Returned unchanged as `status` |
 | `bot_result` | `session/collaboration/result` | `sessionId`, optional `messageId`, optional `turnId` | Returned unchanged as `result` |
 | `bot_cancel` | `session/collaboration/cancel` | `sessionId`, optional `messageId` | Returned unchanged as `cancel` |
 | `bot_update` | `session/rename` (only when name/role changed and `syncSessionTitle` is true) | `[bot.sessionId, sessionTitleFor(nextName, nextRole)]` | `{ ok: true }` → `titleSynced: true`; `{ ok: false }` → `BOT_SESSION_MISSING`; other → `BOT_RENAME_FAILED`; thrown error → `hostFailure(error, "BOT_RENAME_FAILED", ...)` |
-| `bot_remove` | `session/delete` (only when `deleteSession: true`), with top-level `confirm: true` | `[bot.sessionId]` | `{ ok: true }` → `"deleted"`; `{ ok: false }` → `"already-missing"`; other → `BOT_DELETE_FAILED`; thrown error → `hostFailure(error, "BOT_DELETE_FAILED", ...)`; consent decline → `PERMISSION_DENIED`; running bot → `AGENT_BUSY` |
-| `pi-bot.roster` | `session/collaboration/status` per bot | `sessionId` | Per-entry `status` or `error` |
+| `bot_remove` | `session/collaboration/status` (working check), then `session/delete` (only when `deleteSession: true`), with top-level `confirm: true` | `{ sessionId }`; `[bot.sessionId]` | working status → `BOT_RUNNING`; `NOT_FOUND` → continue; then for delete: `{ ok: true }` → `"deleted"`; `{ ok: false }` → `"already-missing"`; other → `BOT_DELETE_FAILED`; thrown error → `hostFailure(error, "BOT_DELETE_FAILED", ...)`; consent decline → `PERMISSION_DENIED`; running bot → `AGENT_BUSY` |
+| `pi-bot.roster` | `session/collaboration/status` per bot; `session/list` (cached 60 s) | `sessionId`; `[]` | Per-entry `status` or `error`; `permissionMode` joined by `session.id` or `null` |
 | `pi-bot.open-session` | `session/open` | `[bot.sessionId]` | Host result returned directly |
 | `pi-bot.stop` | `session/collaboration/cancel` | `sessionId` (no message id) | Returned as `cancel` |
+| `pi-bot.remove` | `session/collaboration/status` (working check) | `{ sessionId }` | working status → `BOT_RUNNING`; `NOT_FOUND` → continue; no session mutation |
 
 Contract notes from the host side:
 
@@ -915,13 +1021,20 @@ Contract notes from the host side:
   create further workers`).
 - The host validates source permissions, target existence, and the target
   inbox limit (`AGENT_BUSY: target session inbox is full`).
-- The host's shared TypeScript type for the send input does not yet include
-  `delivery`, while the Electron collaboration service accepts and validates
+- The Electron collaboration service accepts and validates
   `delivery: "queue" | "immediate"` for `send` and rejects it for `spawn`.
-  The plugin API spec prose documents the explicit `send` priority request;
-  the type block and shared type are behind. This is a documentation/contract
-  drift to fix when the spec is next touched; the plugin relies on the
-  service behaviour (section 9.2).
+  The shared `SessionCollaborationSendRequest` type and the plugin API spec
+  `SendInput` block list it as optional (synced in v0.3.0).
+- `session/collaboration/list` returns at most 100 sessions
+  (`MAX_DISCOVERABLE_SESSIONS`), most recently updated first, and only
+  sessions whose tool policy is Agent. `session/collaboration/status` reads
+  any session by id and fails `NOT_FOUND: session <id>` for a missing or
+  deleted one (mapped to code `NOT_FOUND` by
+  `rpc/mod.rs::session_collaboration_rpc_err`).
+- `session/list` is a `desktop.control` read with no page cap; Electron
+  filters it to the plugin's activation scope
+  (`scopeDesktopSessionResult`). Each item carries `id` and
+  `permissionMode`.
 - `session/rename` requires `title` of at most 80 characters and returns
   `{ ok: true }` or `{ ok: false }` for a session that no longer exists.
 - `session/delete` requires top-level `confirm: true`; the host's consent
@@ -933,12 +1046,13 @@ Contract notes from the host side:
 
 ## 11. Known limitations, drift, and open questions
 
-Limitations and observed behaviour in v0.2:
+Limitations and observed behaviour in v0.3:
 
-1. **Initial task completion is silent**: `bot_create` always spawns with
-   `notifyOnCompletion: false`, so the first dispatch never produces a
-   completion callback. The lead must use `bot_status`/`bot_result` or a
-   follow-up `bot_send` (default notify true) to observe it.
+1. **Initial task completion is silent** (decided, 04 §4.7): `bot_create`
+   always spawns with `notifyOnCompletion: false`, so the first dispatch
+   never produces a completion callback. The lead uses
+   `bot_status`/`bot_result`, the panel, or a follow-up `bot_send`
+   (default notify true).
 2. **No caller idempotency on create or remove**: only the plugin-generated
    key exists on create (see 9.1); a crashed create can duplicate a bot
    session, and a crashed remove after `session/delete` succeeded can leave
@@ -949,13 +1063,15 @@ Limitations and observed behaviour in v0.2:
    read-only rather than migrated. Adding version 2 means adding a pure
    migration step under the load rules in section 8.
 4. **Deleted sessions are not auto-reconciled**: if a bot session is deleted
-   outside the plugin, the record stays with `live: null`; `bot_list` marks
-   it `available: false`, `bot_update` with a title change fails
+   outside the plugin, the record stays; `bot_list` reports
+   `available: false` (host-confirmed, §5.2), the panel shows "Session
+   unavailable" with Remove, `bot_update` with a title change fails
    `BOT_SESSION_MISSING` (metadata-only or `syncSessionTitle: false` still
-   works), and `bot_remove` clears the record without calling the host.
-5. **Panel cap and store growth**: the roster shows at most 12 bots while
-   the team allows 16; `total` reveals the difference but there is no paging
-   UI.
+   works), and `bot_remove` / `pi-bot.remove` clear the record without
+   any session mutation.
+5. **Removal is not undoable**: the plugin cannot re-adopt a kept session,
+   so a removed bot's persona and team link are lost. The panel asks for a
+   second click; the tool description says so.
 6. **Title truncation**: `LIMITS.title` is 80, matching the host cap;
    `sessionTitleFor` joins name and role with ` · ` and truncates to 80, so
    the host no longer truncates.
@@ -966,41 +1082,62 @@ Limitations and observed behaviour in v0.2:
 8. **Persona durability is unverified**: persona is only in the bootstrap
    prompt and is not re-injected when the bot session is compacted
    (step 05).
-9. **Panel field asymmetry**: `pi-bot.roster` takes the lead session id,
-   while `pi-bot.stop` takes the bot session id; the panel adapts to this.
-   Future channels should either document the same convention or migrate
-   together.
-10. **Panel polling**: the roster updates every 15 seconds, not on host
-    events (step 04).
+9. **Panel field convention**: `pi-bot.roster` takes the lead session id;
+   `pi-bot.open-session` and `pi-bot.remove` take
+   `{ sessionId: bot, ownerSessionId: lead }`; `pi-bot.stop` keeps its
+   v0.2.0 one-field `{ sessionId: bot }` and resolves the owner from the
+   active session. New bot-targeted channels use the two-field shape.
+10. **Panel polling**: the roster updates every 15 seconds and on the
+    bridge's turn/activation/visibility events; no host session-list or
+    collaboration event exists for plugins (04 §4.2).
 11. **Open-session does not call `ensureLoaded`**: it relies on the store
-    having been loaded at activation, and now fails with the recorded
-    degraded issue (`BOT_STORE_UNREADABLE` / `BOT_STORE_UNSUPPORTED_VERSION`)
-    or `BOT_NOT_FOUND` when the team is empty.
+    having been loaded at activation, and fails with the recorded degraded
+    issue (`BOT_STORE_UNREADABLE` / `BOT_STORE_UNSUPPORTED_VERSION`) or
+    `BOT_NOT_FOUND` when the team is empty.
 12. **Broken-store reads are unavailable, not partial**: a degraded store
-    fails every tool (reads included) with the issue code; there is no
-    read-only partial view of a newer store.
-13. **`delivery` type drift**: shared TS types and the spec type block omit
-    `delivery` for send; the Electron service accepts it (section 10).
+    fails every tool (reads included) and every panel channel with the issue
+    code; the panel renders this as "Team data unavailable".
+13. **Permission labels can lag**: the roster caches `session/list` for 60
+    seconds; a mode changed in the bot session shows after the cache
+    expires or after Refresh.
+14. **Orphaned teams**: if the lead session is deleted, its records stay in
+    the store and are unreachable from tools and the panel (no lead session
+    will ask for them). Cleanup is part of step 06 (04 §4.9).
+
+Resolved in v0.3.0 (kept for history): roster paging (cap raised to 16),
+degraded-store display (panel state), `initialTask` notification (decided
+silent), the `available: false` defect (§5.2), running-bot removal (refused
+with `BOT_RUNNING` on both paths), and the `delivery` type drift (`delivery`
+added to `SessionCollaborationSendRequest` and the plugin API spec
+`SendInput`).
 
 Open questions for later steps:
 
 - Should create accept a caller-provided idempotency key, or should the
-  plugin recover orphaned created sessions through `list`?
-- Should the roster expose all 16 bots via paging or scrolling?
-- Should `bot_create` notify on completion once the panel can show
-  completion state, or should the lead keep polling?
-- When store version 2 is introduced, what is the first migration case, and
-  should `bot_update` with `syncSessionTitle: false` be offered as a repair
-  path for a missing session?
-- Should degraded-store state be surfaced in the panel UI (step 04) rather
-  than only in tool/channel error messages?
+  plugin recover orphaned created sessions through `list`? (step 06)
+- When store version 2 is introduced, what is the first migration case?
+- Persona durability under compaction (step 05).
 
 ## 12. Verification status
 
-- Code baseline: plugin v0.2.0, eight agent tools, store version 1 with
-  degraded modes and write-time snapshots; all 03-lifecycle behaviour is
-  implemented in the same worktree.
-- Test run after the implementation:
+- Code baseline: plugin v0.3.0, eight agent tools, four panel channels,
+  store version 1 with degraded modes and write-time snapshots; all
+  03-lifecycle and 04-team-ui behaviour is implemented on
+  `feat/pi-bot-plugin`.
+- v0.3.0 test run: `node --test apps/desktop/test/plugin-pi-bot.test.mjs` —
+  **47/47 passing** (updated for the 16-entry roster, the `bot_list`
+  status fallback, and the remove working check; new tests for running-bot
+  refusal on `bot_remove`, roster permission modes and cache, panel remove
+  user path, panel remove refusals / lock / rollback, missing-session
+  panel cleanup; degraded-store tests extended to `pi-bot.remove`).
+- v0.3.0 panel check: a throwaway jsdom script (not committed) loaded the
+  real `views/team.html` with a fake bridge and passed: permission labels
+  (en/zh), missing-session badge and disabled actions, Remove disabled for
+  a working bot, two-step confirm with focus, confirmation and focus kept
+  across a background refresh, timeout reset, arming another
+  card, `pi-bot.remove` payload, `BOT_RUNNING` notice, Refresh sending
+  `refresh: true`, and the degraded / stale states.
+- v0.2.0 test run (history):
   `node --test apps/desktop/test/plugin-pi-bot.test.mjs` — **42/42 passing**
   (the prior suite updated where contracts changed, plus lifecycle tests:
   update metadata, unchanged update, input validation, rename sync and
@@ -1014,17 +1151,17 @@ Open questions for later steps:
   `session/rename`, and `session/delete` operations through a fixture; the
   real Electron service path for send `delivery`, session deletion consent,
   and `session/open` gesture handling is covered by host/Electron tests and
-  spec, not by these 42 tests. The write-time snapshot concurrency property
+  spec, not by the plugin tests. The 60-second expiry of the permission-mode
+  cache is not exercised (the plugin process has no injectable clock); the
+  cache hit, bypass, new-bot, and failure paths are. The write-time snapshot
+  concurrency property
   is argued in code review and covered indirectly by persist rollback tests,
   not by a deterministic concurrency test (no fs gate hook). A real-app
   acceptance run is planned in step 07.
 
 ## 13. Next step
 
-Step 03 is implemented and committed (`c69feacf1`). `04-team-ui.md` is
-drafted (design only, targets v0.3.0); its section 5 lists the contract
-deltas to sync into this document when implemented (roster cap 16,
-`permissionMode` on roster entries, `pi-bot.remove`, and the §7.4
-`localStorage` drift fix). Steps 05 (persona durability and compaction), 06
-(distribution/versioning), and 07 (real-app acceptance) follow the roadmap
-in `01-overall-design-analysis.md`.
+Steps 03 (`c69feacf1`) and 04 (v0.3.0) are implemented. Steps 05 (persona
+durability and compaction), 06 (distribution, versioning, orphaned teams,
+create idempotency), and 07 (real-app acceptance) follow the roadmap in
+`01-overall-design-analysis.md`.

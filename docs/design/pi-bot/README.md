@@ -25,10 +25,11 @@ Progress tracking across steps lives in
 | Step | Document | Status |
 | --- | --- | --- |
 | 01 | [Overall design analysis](01-overall-design-analysis.md) | Draft for review |
-| 02 | [Tool, error, panel, and persistence contracts](02-contracts.md) | Draft for review (synced to v0.2.0) |
-| 03 | [Lifecycle, reconciliation, and store versioning](03-lifecycle.md) | Implemented (v0.2.0) |
-| 04 | [Team UI](04-team-ui.md) | Draft for review (targets v0.3.0) |
+| 02 | [Tool, error, panel, and persistence contracts](02-contracts.md) | Draft for review (synced to v0.3.0) |
+| 03 | [Lifecycle, reconciliation, and store versioning](03-lifecycle.md) | Implemented (v0.2.0; amended in v0.3.0) |
+| 04 | [Team UI](04-team-ui.md) | Implemented (v0.3.0) |
 
-Step 04 is a thin panel design on top of the v0.2.0 contracts: degraded-store
+Step 04 is a thin panel increment on top of the v0.2.0 contracts: degraded-store
 display, read-only permission-mode label, missing-session cleanup, panel
-remove (session kept), roster cap 16, and i18n. Steps 05–07 are not started.
+remove (session kept), roster cap 16, i18n, and a fix for the v0.2.0
+`bot_list` `available: false` signal. Steps 05–07 are not started.

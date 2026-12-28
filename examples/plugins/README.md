@@ -107,7 +107,8 @@ persisted role and persona; the lead session manages its team through eight
 agent tools (`bot_create`, `bot_list`, `bot_update`, `bot_remove`, `bot_send`,
 `bot_status`, `bot_result`, `bot_cancel`) backed by the session collaboration
 API and a persistent `bots.json` store. A sidebar view shows the active
-session's team and can open or stop bot sessions.
+session's team with each bot's permission mode and can open, stop, or remove
+bots (the session is kept).
 
 Covered by `apps/desktop/test/plugin-pi-bot.test.mjs`.
 

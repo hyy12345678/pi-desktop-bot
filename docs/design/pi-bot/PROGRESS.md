@@ -1,32 +1,41 @@
 # PI Bot Team — Design Track Progress
 
 - Branch: `feat/pi-bot-plugin`
-- Worktree: `C:\workspace\PI-Desktop-worktrees\pi-bot-plugin`
+- Worktree: one dedicated worktree per machine (originally
+  `C:\workspace\PI-Desktop-worktrees\pi-bot-plugin` on Windows; now also
+  `../pi-desktop-bot-worktrees/pi-bot-plugin` on macOS)
+- Remote: pushed to `origin/feat/pi-bot-plugin` (head `73cdd3ab8`); no PR yet
 - Base: `origin/main` (`c727cbef3`)
-- Phase: design track + step 03 implementation + headless real-host validation + step 04 design draft
-- Last updated: after drafting `04-team-ui.md`
+- Phase: steps 01–04 done (v0.3.0 committed locally, not pushed); step 05 in progress; steps 06–07 not started
+- Last updated: after implementing step 04 (v0.3.0)
 
 ## Step status
 
 | Step | Document | Status | Notes |
 | --- | --- | --- | --- |
 | 01 | [01-overall-design-analysis.md](01-overall-design-analysis.md) | Done (Draft for review) | Positioning, architecture, data ownership, risks, roadmap, open decisions |
-| 02 | [02-contracts.md](02-contracts.md) | Done (Draft for review, synced to v0.2.0) | Tool schemas, limits, result shapes, error mapping, panel channels, idempotency/delivery, store format, host mapping, known drift |
-| 03 | [03-lifecycle.md](03-lifecycle.md) | Implemented + verified (v0.2.0) + real-host smoke | `bot_update`, `bot_remove`, deleted-session reconciliation, store versioning/downgrade protection, Auto-mode creation policy; headless real-host/PluginRuntime validation passed |
-| 04 | [04-team-ui.md](04-team-ui.md) | Draft for review (targets v0.3.0) | Degraded-store display, read-only permission-mode label, missing-session cleanup, panel remove (session kept), roster cap 16, i18n; no event-driven roster |
+| 02 | [02-contracts.md](02-contracts.md) | Done (Draft for review, synced to v0.3.0) | Tool schemas, limits, result shapes, error mapping, panel channels, idempotency/delivery, store format, host mapping, known drift |
+| 03 | [03-lifecycle.md](03-lifecycle.md) | Implemented + verified (v0.2.0) + real-host smoke; amended in v0.3.0 | `bot_update`, `bot_remove`, deleted-session reconciliation, store versioning/downgrade protection, Auto-mode creation policy; headless real-host/PluginRuntime validation passed; v0.3.0 adds the `bot_remove` working check and corrects `available` semantics |
+| 04 | [04-team-ui.md](04-team-ui.md) | Implemented + verified (v0.3.0) | Degraded-store display, read-only permission-mode label (app copy, cached `session/list`), missing-session cleanup, two-step panel remove (session kept, refused while running), roster cap 16, i18n, `bot_list` availability fix; no event-driven roster |
 | 05 | `05-persona-memory.md` | Not started | Persona durability after compaction; Session Expert evaluation |
 | 06 | `06-distribution.md` | Not started | Packaging/installation story and discoverability |
 | 07 | `07-validation.md` | Not started | Real-app acceptance scenarios, evidence reuse, release checklist |
 
 ## Implementation baseline
 
-- Plugin: `examples/plugins/pi-bot/` — `manifest.json` (v0.2.0, id
-  `local.pi-bot`, eight agent tools), `main.js`, `skills/pi-bot.md`,
-  `views/team.html`, `README.md`.
-- Tests: `apps/desktop/test/plugin-pi-bot.test.mjs` (42 tests).
+- Plugin: `examples/plugins/pi-bot/` — `manifest.json` (v0.3.0, id
+  `local.pi-bot`, eight agent tools), `main.js` (four panel channels),
+  `skills/pi-bot.md`, `views/team.html`, `README.md`.
+- Tests: `apps/desktop/test/plugin-pi-bot.test.mjs` (47 tests).
 - Registration: `examples/plugins/README.md` pi-bot section.
-- Committed on `feat/pi-bot-plugin` at `c69feacf1` (parent `c727cbef3` =
-  `origin/main`); working tree clean at that commit; nothing pushed.
+- Shared contract: `delivery?` added to
+  `packages/shared/src/session-collaboration.ts`
+  `SessionCollaborationSendRequest` and to the plugin API spec `SendInput`
+  (`docs/spec/07-plugins/03-plugin-api.md`).
+- History: v0.2.0 committed at `c69feacf1` (parent `c727cbef3` =
+  `origin/main`); step 04 design at `73cdd3ab8`; both on
+  `origin/feat/pi-bot-plugin`. v0.3.0 is committed locally on the same
+  branch in the macOS worktree and not pushed yet.
 
 ## Validation evidence and reuse rule
 
@@ -38,7 +47,12 @@
 | Design docs trailing whitespace scan | Clean | Steps 01–03 (re-run after step 03 sync) |
 | `git diff --check` | Passing | Steps 01–03 (tracked files; untracked docs also whitespace-scanned) |
 | Headless real-host + real PluginRuntime smoke (15 steps) | 15/15 passing | After commit `c69feacf1`; see evidence block below |
-| `node --check examples/plugins/pi-bot/main.js` · manifest JSON parse | Passing | Step 03 implementation |
+| `node --check examples/plugins/pi-bot/main.js` · manifest JSON parse | Passing | Step 03 implementation; re-run for v0.3.0 |
+| `node --test apps/desktop/test/plugin-pi-bot.test.mjs` | 47/47 passing | Step 04 implementation (v0.3.0), macOS, Node v22.23.2 |
+| Throwaway jsdom check of `views/team.html` (fake bridge, not committed) | Passing | Step 04 implementation (v0.3.0); see `04-team-ui.md` §9 |
+| `tsc --noEmit` for `packages/shared` | Passing | Step 04 (`delivery` type) |
+| `node scripts/check-architecture.mjs` · `biome lint` | Passing | Step 04 |
+| Headless real-host smoke for v0.3.0 | **Not run** | macOS machine has no Rust toolchain to build `pi-desktop-host-core`; see residual gaps |
 
 Reuse rule: do not repeat a validation whose code and fixtures are unchanged;
 cite the recorded result instead. Add new tests at the lowest level that
@@ -158,16 +172,28 @@ not a plugin defect.
 - Auto-mode creation: no plugin-side block or confirmation in v0.2; skill,
   tool descriptions, and README warn about inheritance, panel surfaces it
   read-only (step 03, step 04).
-- Step 04 panel decisions (draft): degraded-store states render as a
+- Step 04 panel decisions (implemented in v0.3.0): degraded-store states render as a
   distinct localized state; roster stays polling + existing events (no host
   event exists); roster cap raised 12 → 16; roster entries gain
   `permissionMode` read-only via `session/list` (no consent, no host
-  change); new `pi-bot.remove` channel removes the record and keeps the
-  session (no consent); session deletion stays tool-only with the host
-  consent dialog; missing-session cards show "Session unavailable" and
-  offer Remove; panel language follows the app locale (no `localStorage`
-  key); `bot_create` spawn keeps `notifyOnCompletion: false`;
-  `syncSessionTitle` stays `true`; orphaned teams deferred to step 06.
+  change), labelled with the app's own `chat.permission*` copy and cached
+  for 60 s because `session/list` has no page cap; new `pi-bot.remove`
+  channel (payload like `open-session`, stale check like `roster`) removes
+  the record and keeps the session (no consent), uses a two-step inline
+  confirmation because removal cannot be undone from the plugin, and is
+  refused with `BOT_RUNNING` while the bot works (the same check now guards
+  `bot_remove`); session deletion stays
+  tool-only with the host consent dialog; missing-session cards show
+  "Session unavailable" and offer Remove; panel language follows the app
+  locale (no `localStorage` key); `bot_create` spawn keeps
+  `notifyOnCompletion: false`; `syncSessionTitle` stays `true`; orphaned
+  teams deferred to step 06.
+- `bot_list` availability (step 04, implemented): v0.2.0 reported
+  `available: false` for any bot outside the host's collaboration
+  discovery window (100 most recently updated, Agent-only sessions), not
+  only for deleted sessions. v0.3.0 falls back to per-bot
+  `session/collaboration/status` and reports `false` only on host
+  `NOT_FOUND`, `null` when unknown (`04-team-ui.md` §4.10).
 
 ## Open decisions (from step 01, still open)
 
@@ -182,8 +208,9 @@ not a plugin defect.
 - Whether `bot_update` should also change `modelKey` / `thinkingLevel`.
 - Whether `bot_update` should notify the bot about a new role/persona
   (persona re-injection is step 05).
-- Whether `bot_remove` with `deleteSession: false` should refuse or
-  auto-cancel while the bot is running.
+- ~~Whether `bot_remove` with `deleteSession: false` should refuse or
+  auto-cancel while the bot is running~~ — resolved in v0.3.0: refuse with
+  `BOT_RUNNING` on both paths, never auto-cancel (`03-lifecycle.md` §5.2).
 - Explicit maintenance flow for teams orphaned by deletion of the lead
   session (deferred to step 06; see `04-team-ui.md` §4.9).
 - ~~Whether `syncSessionTitle` should default to `false`~~ — resolved in
@@ -191,35 +218,88 @@ not a plugin defect.
 
 ## New open items from step 02
 
-- Caller-supplied create idempotency key vs orphan recovery (candidate for
-  step 03).
+- Caller-supplied create idempotency key vs orphan recovery (step 06).
 - ~~Roster paging for 13–16 bots~~ — resolved in `04-team-ui.md` §4.3:
   raise the roster cap to 16, no paging.
-- `delivery` missing from shared TS types and the plugin API spec type block
-  while Electron accepts it for `send`: documentation drift to fix when the
-  spec is next touched.
+- ~~`delivery` missing from shared TS types and the plugin API spec type
+  block~~ — resolved in v0.3.0: added as optional to both.
 - ~~`initialTask` completion feedback~~ — resolved in `04-team-ui.md` §4.7:
   keep `notifyOnCompletion: false` on spawn; lead polls or uses `bot_send`.
 
+## Cross-platform handoff (macOS → Windows)
+
+Development continues on the Windows machine. Facts checked for v0.3.0:
+
+- Line endings: `.gitattributes` sets `* text=auto eol=lf`; every file
+  changed in v0.3.0 is LF in the index and the working tree
+  (`git ls-files --eol`). No CRLF churn is expected on checkout.
+- Code paths: `main.js` keeps using `path.join` and the plugin data
+  directory from `pi.plugin.getDataPath()`; v0.3.0 adds no path literals,
+  shell calls, or platform branches.
+- Tests: no sleeps or wall-clock waits. The concurrency test uses an
+  explicit promise gate. The forced persist failure replaces `bots.json`
+  with a directory, the same technique the v0.2.0 suite already used
+  three times and that passed 42/42 on Windows.
+- Clock: the permission-mode cache treats a bot whose `createdAt` equals
+  the cached read time as newer and re-reads, so coarse Windows timer
+  resolution cannot hide a new bot's label.
+- Local-only macOS setup that does not travel with the branch: the
+  `node_modules` symlinks in the macOS worktree, their
+  `.git/info/exclude` entries, and the throwaway jsdom panel check in
+  `/tmp/pi-bot-domcheck/`. None of them is committed.
+
+Resume on Windows (PowerShell, primary checkout and worktree as before):
+
+```powershell
+cd C:\workspace\PI-Desktop-worktrees\pi-bot-plugin
+git fetch origin
+git status --short          # must be clean before updating
+git pull --ff-only          # after v0.3.0 is pushed
+node --test apps/desktop/test/plugin-pi-bot.test.mjs
+```
+
+- Reuse the existing `node_modules` junction to the primary checkout; do
+  not run `pnpm install` in the worktree (AGENTS.md §5).
+- The `delivery?` field in `@pi-desktop/shared` is type-only; the built
+  JavaScript is unchanged, so the plugin tests do not need a rebuild.
+  A typecheck that resolves `@pi-desktop/shared` through the junction
+  reads the primary checkout's `dist` (built from `main`) until that
+  package is rebuilt from this branch; nothing reads `delivery` from the
+  type today.
+- Re-run the headless real-host smoke there with
+  `target/debug/pi-desktop-host-core.exe` (Next action item 2).
+
 ## Next action
 
-`04-team-ui.md` is drafted (design only, not implemented). Next: review the
-draft, then implement v0.3.0 per its section 6 — `main.js` roster
-`permissionMode` join and cap 16, `pi-bot.remove`, `team.html` states and
-strings, manifest `0.3.0`, tests, and sync `02-contracts.md` per section 5.
-Full Electron UI/E2E validation stays deferred until a renderer build and
-Playwright are available (step 07).
+Step 04 (v0.3.0) is implemented and verified at the plugin-test and panel
+DOM level. Next:
 
-Residual gaps recorded for step 03, not blocking closure:
+1. Done: v0.3.0 committed locally on `feat/pi-bot-plugin` (not pushed;
+   handoff to Windows is deferred).
+2. Re-run the headless real-host smoke on a machine with a built
+   `pi-desktop-host-core` (the Windows checkout has one), adding steps for
+   `bot_list` outside the discovery window, `pi-bot.remove`, the working
+   check, and `session/list` permission labels.
+3. Steps 05 (persona durability), 06 (distribution, orphaned teams, create
+   idempotency), and 07 (real-app acceptance inside Electron).
+
+Residual gaps, not blocking step 04:
 - `version < STORE_VERSION` migration chain not implemented (no older
   released format while `STORE_VERSION` is 1); such a store is refused
   read-only with the file untouched.
 - Write-time snapshot concurrency property has no deterministic test (no fs
   gate hook in the fixture); covered by code review and persist rollback
   tests.
-- Real host consent dialog for `session/delete` and `session/open` gesture
-  handling are covered by host/Electron tests and the step 07 acceptance
-  run, not by the plugin tests.
+- The 60-second expiry of the permission-mode cache is not exercised (no
+  injectable clock in the plugin process); hit, bypass, new-bot, and
+  failure paths are tested.
+- Real host consent dialog for `session/delete`, `session/open` gesture
+  handling, and the panel inside Electron are covered by host/Electron tests
+  and the step 07 acceptance run, not by the plugin tests.
+- v0.3.0 has not run against a real host-core yet (item 2 above). The
+  host facts it depends on (`NOT_FOUND` mapping, `session/list` shape and
+  scope filter, 100-session collaboration window) were verified by reading
+  the source at `c727cbef3`.
 
 ## Change log
 
@@ -241,3 +321,18 @@ Residual gaps recorded for step 03, not blocking closure:
   degraded-store-display, `initialTask`-notification, and
   `syncSessionTitle` open items; deferred orphaned-team maintenance to
   step 06.
+- Step 04 review: checked 01–04 against current code. Corrected
+  `04-team-ui.md` (permission label copy, `session/list` cost and cache,
+  `pi-bot.remove` payload/stale/lock/running rules and confirmation,
+  refresh wording, `STRINGS` keys, new §4.10 `bot_list` availability
+  fix); added the v0.2.0 `available: false` caveat to `02-contracts.md`
+  §5.2/§11 and `03-lifecycle.md` §6.1/§6.2; synced the 01 roadmap row for
+  step 04; fixed this file's worktree and push status.
+- Step 04 implementation (v0.3.0): roster cap 16 with cached
+  `session/list` permission modes; `pi-bot.remove` with stale/lock/working
+  checks and shared `removeRecord`; `bot_remove` working check
+  (`BOT_RUNNING`); `bot_list` status fallback with tri-state `available`
+  and `liveError`; panel states, labels, two-step remove, and strings;
+  manifest 0.3.0; skill and READMEs; `delivery` added to the shared send
+  type and spec; 47/47 plugin tests and a jsdom panel check passing;
+  02/03/04 synced.

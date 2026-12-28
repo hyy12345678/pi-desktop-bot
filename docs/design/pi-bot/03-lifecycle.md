@@ -1,6 +1,8 @@
 # PI Bot Team — Lifecycle, Reconciliation, and Store Versioning
 
-- Status: Implemented (plugin v0.2.0)
+- Status: Implemented (plugin v0.2.0); `bot_remove` working check and
+  `bot_list` availability amended in v0.3.0 (see
+  [04-team-ui.md](04-team-ui.md) §4.4, §4.10)
 - Scope: design and implementation of the v0.2 plugin increment —
   `bot_update`, `bot_remove`, deleted-session reconciliation, store versioning
   and downgrade protection, and the Auto-mode creation policy decision
@@ -10,7 +12,7 @@
   v0.2.0 (branch `feat/pi-bot-plugin`); tests in
   [`apps/desktop/test/plugin-pi-bot.test.mjs`](../../../apps/desktop/test/plugin-pi-bot.test.mjs)
 - Contract baseline: [02-contracts.md](02-contracts.md), synced to
-  implementation v0.2.0.
+  implementation v0.3.0.
 - Related design index: [README.md](README.md)
 - Previous step: [02-contracts.md](02-contracts.md)
 
@@ -292,6 +294,12 @@ goes through the host's user-confirmed dangerous path.
 1. `await ensureLoaded()`, resolve lead context, resolve `bot`, validate
    inputs, and refuse degraded store modes.
 2. Acquire `mutatingBots` for `bot.id`; fail `BOT_BUSY` if held.
+   - Working check (v0.3.0): read `session/collaboration/status`.
+     `running`, `queued`, or `waiting_permission` fails `BOT_RUNNING` and
+     keeps the record, with or without `deleteSession`. Host `NOT_FOUND`
+     continues (missing-session cleanup); any other failure passes the host
+     code through (`BOT_STATUS_FAILED` fallback) and keeps the record. This
+     resolves open question 3 in section 12.
 3. If `deleteSession === true`, call `pi.desktop.invoke({ operation:
    "session/delete", args: [bot.sessionId], confirm: true })`.
    - The plugin runtime requires the host's native consent dialog
@@ -300,7 +308,9 @@ goes through the host's user-confirmed dangerous path.
      show a dialog, rejects with `PERMISSION_DENIED`; the record is kept
      and nothing is persisted.
    - A running bot session is refused by Electron with `AGENT_BUSY`
-     (`Cannot delete a running session`). The record is kept; the tool
+     (`Cannot delete a running session`). Since v0.3.0 the working check in
+     step 2 refuses first; `AGENT_BUSY` remains a second layer for a bot that starts
+     working after the status read. The record is kept; the tool
      description tells the lead to `bot_cancel` first and retry. Remove does
      **not** cancel the bot automatically.
    - `native-pi:`/`INVALID_ARGUMENT` and other thrown errors go through
@@ -340,16 +350,19 @@ goes through the host's user-confirmed dangerous path.
 - `bot_list`, the team panel, and the other tools no longer resolve the
   bot. The bot id is never reused.
 - With `deleteSession: false` the host session and its transcript remain in
-  the app as an ordinary session the user can open. Removing a record does
-  not stop a running turn.
+  the app as an ordinary session the user can open. Since v0.3.0 a working
+  bot cannot be removed (working check in step 2), so no detached bot keeps running for a
+  lead that can no longer address it.
+- Removal is not undoable: records bind only by exact session id and no
+  tool re-adopts a session, so the persona and team link are lost.
 - A detached bot session is not a lead: the host refuses worker spawning
   based on the persisted collaboration link, not on plugin state
   (`PERMISSION_DENIED: workers may message existing sessions but cannot
   create further workers`). The plugin's lead-context guard is a second
   layer, not the only one.
 - `bot_remove` is permitted for a bot whose session is already missing
-  (the common cleanup case). With `deleteSession: false` it performs no
-  host call at all.
+  (the common cleanup case). With `deleteSession: false` its only host call
+  is the read-only status check, which reports `NOT_FOUND`.
 
 ### 5.4 Concurrency
 
@@ -372,9 +385,18 @@ A team record and its host session are independent:
 | Record | Host session | `bot_list` entry | Tool calls targeting the bot | Cleanup |
 | --- | --- | --- | --- | --- |
 | present | live | `available: true`, `live` joined from host list | work normally | `bot_remove` |
-| present | missing (hard-deleted in app, or trashed by another plugin) | `available: false`, `live: null` | host error passes through (`NOT_FOUND: session ...`), except `bot_remove` and `bot_update` with `syncSessionTitle: false` | `bot_remove` (no host call needed) |
+| present | missing (hard-deleted in app, or trashed by another plugin) | `available: false`, `live: null` | host error passes through (`NOT_FOUND: session ...`), except `bot_remove` and `bot_update` with `syncSessionTitle: false` | `bot_remove` (only the read-only status check) |
 | present | missing, `deleteSession: true` | n/a | `bot_remove` removes record, `sessionOutcome: "already-missing"` | done |
 | absent | live (detached session) | not listed | not resolvable by any tool | `bot_remove` is idempotent only by failing `BOT_NOT_FOUND`; use `session/delete` in the app to remove the session |
+| present | live, but outside the collaboration discovery window (not among the 100 most recently updated sessions, or tool policy not Agent) | `available: true`, `live` from the status summary (v0.2.0 reported `false`) | `bot_status` succeeds; others work normally, except that a non-Agent session refuses `bot_send` with host `PERMISSION_DENIED` | none needed; do **not** remove |
+
+History: v0.2.0 derived `available` from `session/collaboration/list`
+alone, which is capped at `MAX_DISCOVERABLE_SESSIONS` (100) and skips
+non-Agent sessions, so the last row was reported like the "missing" row.
+Since v0.3.0 `bot_list` reads `session/collaboration/status` for every bot
+the list omits and reports `available: true` for that row, `false` only on
+host `NOT_FOUND`, and `null` with `liveError` when the read fails otherwise
+([04-team-ui.md](04-team-ui.md) §4.10).
 
 ### 6.2 Policy: explicit cleanup, no automatic deletion
 
@@ -388,8 +410,9 @@ A team record and its host session are independent:
   fails with `BOT_LIMIT_REACHED`, the lead should list the team, spot
   `available: false` entries, and remove them.
 - Tool descriptions and the skill tell the lead: `available: false` means
-  the session is gone; use `bot_remove` to clean up, do not expect `send`,
-  `status`, `result`, or `cancel` to work.
+  the host confirmed the session is gone; use `bot_remove` to clean up and
+  do not expect `send`, `status`, `result`, or `cancel` to work.
+  `available: null` means unknown; retry instead of removing.
 - If the lead session itself is deleted, its bots' records become orphaned
   (no lead session id will ever call tools for that team again). The store
   keeps them; no automatic or background garbage collection exists in v0.2.
@@ -397,13 +420,12 @@ A team record and its host session are independent:
 - Session ids are never re-bound to another record. A new bot created after
   a cleanup gets a new id and a new session even if the name is reused.
 
-### 6.3 Panel interaction (deferred to step 04)
+### 6.3 Panel interaction (implemented in step 04)
 
-The panel roster already returns `status: null` with an error entry when a
-bot's session is missing. Presenting that as a "session unavailable" state,
-and any cleanup button, belongs to step 04 (`04-team-ui.md`). Step 03
-only guarantees that the data needed is present (`publicBot` plus the host
-`NOT_FOUND` error).
+The panel roster returns `status: null` with an error entry when a bot's
+session is missing. Since v0.3.0 the panel renders that as "Session
+unavailable" and offers Remove (`pi-bot.remove`, session kept); see
+[04-team-ui.md](04-team-ui.md) §4.4–§4.5.
 
 ## 7. Store versioning, migration, and downgrade protection
 
@@ -507,7 +529,7 @@ review and persist rollback tests, not by a deterministic concurrency test
 | This build (with protection) opens a v2 store | read-only degraded mode, file untouched, clear error |
 | Restart after a partially completed create | create rollback or persisted record as today; no new partial states |
 | Restart after a failed removal persist | record reappears (consistent with the error the caller received); retry removes it |
-| User deletes a bot session in the app | record stays, `available: false`; explicit `bot_remove` cleans up |
+| User deletes a bot session in the app | record stays, `available: false` (host-confirmed `NOT_FOUND`), panel shows "Session unavailable"; explicit `bot_remove` or panel Remove cleans up |
 
 ## 8. Auto-mode creation policy (resolves 01 open decision #3)
 
@@ -593,11 +615,12 @@ host-side capability.
 | --- | --- | --- | --- |
 | `bot_update` (title fields changed, sync enabled) | `session/rename` | `[bot.sessionId, title]` (write risk, no native dialog) | `{ ok: true }` → `titleSynced: true`; `{ ok: false }` → `BOT_SESSION_MISSING`; thrown → host code / `BOT_RENAME_FAILED` |
 | `bot_remove` with `deleteSession: true` | `session/delete` | `[bot.sessionId]` with top-level `confirm: true` (dangerous; host consent dialog every time, no session-wide grant) | `{ ok: true }` → `deleted`; `{ ok: false }` → `already-missing`; thrown (`PERMISSION_DENIED`, `AGENT_BUSY`, ...) → host code / `BOT_DELETE_FAILED`, record kept |
-| `bot_remove` (default) | none | — | remove record only |
+| `bot_remove` (default) | `session/collaboration/status` (v0.3.0 working check) | `{ sessionId }` | working → `BOT_RUNNING`; `NOT_FOUND` → continue; then remove record only |
 
-Note: the desktop `session/delete` path is a hard delete (row and
-transcript files). It is not recoverable from a trash; the UI must say so
-(step 04 copy).
+Note: the desktop `session/delete` path is a hard delete
+(`sessions.rs::delete_session` runs `DELETE FROM sessions`, and the
+transcript files go with it). It is not recoverable from a trash; the tool
+description, skill, and README say so, and the panel never deletes.
 
 ## 11. Risks
 
@@ -614,8 +637,10 @@ transcript files). It is not recoverable from a trash; the UI must say so
   `BOT_BUSY`, and store codes only in the message text, because only
   `PERMISSION_DENIED` and `TOOL_ABORTED` keep their code in the tool result
   (02 §6.3). Messages must remain actionable on their own.
-- **Detached bot sessions**: removing a record while a turn is running
-  leaves the turn running and unmanaged by the plugin. Cancel first.
+- **Detached bot sessions**: since v0.3.0 removal refuses a working bot
+  (`BOT_RUNNING`). A bot that starts working between the status read and
+  the record removal can still detach; the window is one local IPC round
+  trip.
 - **No GC for orphan teams**: stale records keep names and quota until an
   explicit cleanup; the 16-bot cap can be hit by stale records.
 - **Old builds and v2 stores**: the protection only exists in builds that
@@ -632,20 +657,19 @@ transcript files). It is not recoverable from a trash; the UI must say so
 2. Should `bot_update` notify the bot about a new role/persona (for example
    a system-style `bot_send`), or stay metadata-only? v0.2 stays
    metadata-only; persona re-injection is step 05.
-3. Should `bot_remove` with `deleteSession: false` refuse while the bot is
-   running, or auto-cancel first? Current design allows removal and
-   documents `bot_cancel` first; refusing would need an extra host status
-   call on a read path.
+3. ~~Should `bot_remove` with `deleteSession: false` refuse while the bot
+   is running, or auto-cancel first?~~ Resolved in v0.3.0: refuse with
+   `BOT_RUNNING` on both paths (working check in section 5.2 step 2); never auto-cancel, because
+   cancelling is a separate user/lead decision.
 4. Should there be an explicit maintenance flow for orphaned teams (lead
-   session deleted), or should orphan records be pruned when their owner is
-   not in `session/list`? Pruning from a read path is rejected; an explicit
-   maintenance tool/panel action can be considered in step 04/06.
-5. Should `bot_update`'s title sync default be `false` instead of `true` to
-   respect manual titles? Kept `true` so renames are visible in the app
-   sidebar; the flag exists either way.
+   session deleted)? Pruning from a read path is rejected; an explicit
+   maintenance action is part of step 06 (04 §4.9).
+5. ~~Should `bot_update`'s title sync default be `false`?~~ Resolved in
+   04 §4.8: keep `true`.
 
-Carried from 02: caller-supplied create idempotency key or orphan recovery;
-roster paging for 13–16 bots; `initialTask` completion notification.
+Carried from 02: caller-supplied create idempotency key or orphan recovery
+(step 06). Roster paging and `initialTask` completion notification were
+resolved in step 04.
 
 ## 13. Planned verification (implemented)
 
@@ -713,9 +737,8 @@ Lowest-level tests that would fail on regression, added to
 
 ## 15. Next step
 
-v0.2.0 is implemented, committed (`c69feacf1`), and synced into
-[02-contracts.md](02-contracts.md). `04-team-ui.md` is drafted (design only,
-targets v0.3.0): degraded-store display, read-only permission-mode label,
-missing-session cleanup, panel remove (session kept), roster cap 16, and
-i18n. Steps 05 (persona durability and compaction), 06
-(distribution/versioning), and 07 (real-app acceptance) follow.
+v0.2.0 is implemented and committed (`c69feacf1`); the v0.3.0 amendments
+above are implemented with step 04 and synced into
+[02-contracts.md](02-contracts.md). Steps 05 (persona durability and
+compaction), 06 (distribution/versioning, orphaned teams), and 07
+(real-app acceptance) follow.

@@ -3,8 +3,8 @@
 - Status: Draft for review
 - Scope: product positioning, capability boundaries, architecture, data
   ownership, security, roadmap
-- Implementation baseline: `examples/plugins/pi-bot/` (v0.2.0 on branch
-  `feat/pi-bot-plugin`; step 03 implemented)
+- Implementation baseline: `examples/plugins/pi-bot/` (v0.3.0 on branch
+  `feat/pi-bot-plugin`; steps 03 and 04 implemented)
 - Related design index: [README.md](README.md)
 
 ## 1. Summary
@@ -271,12 +271,15 @@ by the lead agent do not double-enqueue.
   to delegate, how to collect results, and when to prefer built-in Task
   subagents instead. Tool schemas are the contract; the skill is guidance.
 - **Team panel**: a session-scoped sidebar view showing the team for the
-  active session, bot status, Open, and Stop. It polls every 15 seconds,
-  ignores stale panel sessions, and localizes content (en / zh-CN) through an
-  inline dictionary with a stored language preference.
-- **Future UX (not v1)**: event-driven panel updates, badges/notifications on
-  completions, showing the inherited permission mode and model on each bot,
-  rename/edit/remove from the UI, and team templates.
+  active session, bot status, each bot session's stored permission mode,
+  Open, Stop, and a two-step Remove (session kept). It shows distinct
+  states for a stale panel, unreadable or newer team data, and a missing
+  bot session. It polls every 15 seconds plus bridge events, and localizes
+  content (en / zh) through an inline dictionary that follows the app
+  locale ([04-team-ui.md](04-team-ui.md)).
+- **Future UX (not v1)**: event-driven panel updates (needs a host event),
+  badges/notifications on completions, model display, rename/edit from the
+  UI, and team templates.
 
 ## 9. Security, permissions, and safety
 
@@ -339,7 +342,7 @@ by the lead agent do not double-enqueue.
 | 01 | [01-overall-design-analysis.md](01-overall-design-analysis.md) (this file) | Positioning, boundaries, architecture, risks, roadmap |
 | 02 | [02-contracts.md](02-contracts.md) | Detailed tool schemas, error codes, panel protocol, idempotency rules |
 | 03 | [03-lifecycle.md](03-lifecycle.md) | Bot rename/update/remove, deleted-session reconciliation, store versioning and degraded modes (implemented, v0.2.0) |
-| 04 | `04-team-ui.md` | Event-driven roster, inherited-mode display, i18n, completion notices |
+| 04 | [04-team-ui.md](04-team-ui.md) | Degraded-store and missing-session states, stored permission-mode label, panel remove, roster cap 16, i18n, `bot_list` availability fix, `bot_remove` working check; event-driven roster dropped (no host event), completion notices decided (implemented, v0.3.0) |
 | 05 | `05-persona-memory.md` | Persona durability after compaction; evaluate Session Expert path and ADR need |
 | 06 | `06-distribution.md` | Installation/packaging story and discoverability in PI-Desktop |
 | 07 | `07-validation.md` | Real-app acceptance scenarios, evidence reuse, release checklist |

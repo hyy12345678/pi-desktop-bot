@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "local.pi-bot",
   "name": "PI Bot Team",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Give the lead agent a team of persistent specialist bots: each bot keeps its own session, receives tasks through tools, and can be watched from a team panel.",
   "main": "main.js",
   "engines": {
@@ -40,7 +40,7 @@
       },
       {
         "name": "bot_list",
-        "description": "List the bots in this lead session's team together with their live session status.",
+        "description": "List the bots in this lead session's team together with their live session status. available: false means the host confirmed the bot's session is gone; available: null means it could not be checked (see liveError), so retry before removing the bot.",
         "risk": "low",
         "schema": {
           "type": "object",
@@ -121,7 +121,7 @@
       },
       {
         "name": "bot_remove",
-        "description": "Remove a bot from this team. By default the bot's session is kept. With deleteSession: true the session is permanently deleted after the user's confirmation dialog; a running bot is refused (call bot_cancel first).",
+        "description": "Remove a bot from this team. A bot that is still running, queued, or waiting for approval is refused (call bot_cancel first). By default the bot's session is kept as a normal session; its persona and team link are not recoverable. With deleteSession: true the session is permanently deleted after the user's confirmation dialog.",
         "risk": "high",
         "schema": {
           "type": "object",

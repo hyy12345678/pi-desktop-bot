@@ -100,6 +100,8 @@ export type SessionCollaborationSendRequest = {
   content: string;
   kind?: "task" | "message";
   notifyOnCompletion?: boolean;
+  /** `queue` (default) appends behind queued input; `immediate` requests priority. Not valid for spawn. */
+  delivery?: "queue" | "immediate";
   idempotencyKey?: string;
 };
 

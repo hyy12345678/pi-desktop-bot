@@ -58,6 +58,7 @@
       button:hover:not(:disabled) { background: var(--surface-hover); }
       button:disabled { opacity: 0.5; cursor: default; }
       button.primary { background: var(--accent); color: var(--bg); border-color: transparent; }
+      button.danger { color: var(--bad); border-color: var(--bad); }
       .notice { margin: 0 0 10px; padding: 8px 10px; border-radius: 8px; background: var(--surface); color: var(--secondary); }
       .notice.bad { color: var(--bad); }
       .muted { color: var(--muted); }
@@ -89,6 +90,7 @@
       .badge.bad { color: var(--bad); }
       .line { font-size: 12px; color: var(--secondary); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
       .line.error { color: var(--bad); }
+      .line.mode { color: var(--muted); }
       .actions { display: flex; gap: 6px; justify-content: flex-end; }
     </style>
   </head>
@@ -136,6 +138,22 @@
           countOne: "{n} bot",
           countMany: "{n} bots",
           countOverflow: "{n} bots (showing {shown})",
+          remove: "Remove",
+          confirmRemove: "Confirm remove",
+          removed: "Removed from the team. The bot session is kept as a normal session.",
+          removeBusy: "Stop the bot before removing it.",
+          sessionUnavailable: "Session unavailable",
+          sessionUnavailableHint: "This bot's session no longer exists. Remove it to free the name and team slot.",
+          permission: "Permissions: ",
+          modes: {
+            inherit: "Default",
+            ask: "Ask every time",
+            "accept-edits": "Accept edits",
+            auto: "Auto",
+          },
+          storeTitle: "Team data unavailable",
+          storeNewer: "This team file was written by a newer version of the plugin. The file was left untouched; update the plugin to read it.",
+          storeUnreadable: "The team file could not be read. The file was left untouched; check the plugin data directory or restore a backup.",
         },
         zh: {
           title: "Bot 团队",
@@ -167,17 +185,37 @@
           countOne: "{n} 个 Bot",
           countMany: "{n} 个 Bot",
           countOverflow: "{n} 个 Bot（显示 {shown} 个）",
+          remove: "移除",
+          confirmRemove: "确认移除",
+          removed: "已从团队移除，Bot 会话保留为普通会话。",
+          removeBusy: "请先停止该 Bot 再移除。",
+          sessionUnavailable: "会话不可用",
+          sessionUnavailableHint: "该 Bot 的会话已不存在。移除后可释放名称和团队名额。",
+          permission: "权限：",
+          modes: {
+            inherit: "跟随默认",
+            ask: "每次询问",
+            "accept-edits": "允许编辑",
+            auto: "全自动",
+          },
+          storeTitle: "团队数据不可用",
+          storeNewer: "团队文件由更新版本的插件写入。文件未被改动，请更新插件后再读取。",
+          storeUnreadable: "无法读取团队文件。文件未被改动，请检查插件数据目录或恢复备份。",
         },
       };
 
       let lang = (navigator.language || "en").toLowerCase().startsWith("zh") ? "zh" : "en";
       let L = STRINGS[lang];
+      const WORKING = new Set(["running", "queued", "waiting_permission"]);
+      const CONFIRM_MS = 5000;
       let roster = null;
-      let lastError = null;
+      let lastError = null; // { code, message } of the last failed roster read
       let loading = false;
       let refreshSeq = 0;
       let refreshTimer = null;
       let debounceTimer = null;
+      let confirmingSessionId = null;
+      let confirmTimer = null;
       const busy = new Set();
       const notice = document.getElementById("notice");
       const content = document.getElementById("content");
@@ -234,6 +272,44 @@
         return "";
       }
 
+      function entryState(entry) {
+        const status = entry && entry.status;
+        return status && typeof status.status === "string" ? status.status : null;
+      }
+
+      function isSessionMissing(entry) {
+        return Boolean(entry && !entry.status && entry.error && entry.error.code === "NOT_FOUND");
+      }
+
+      function permissionLabel(mode) {
+        const modes = L.modes || {};
+        return typeof mode === "string" && modes[mode] ? L.permission + modes[mode] : "";
+      }
+
+      function resetConfirm() {
+        if (confirmTimer) clearTimeout(confirmTimer);
+        confirmTimer = null;
+        confirmingSessionId = null;
+      }
+
+      // Keep a pending confirmation only while its bot is still listed and
+      // idle; anything else would confirm a removal the user did not see.
+      function reconcileConfirm() {
+        if (!confirmingSessionId) return;
+        const entry = roster && Array.isArray(roster.bots)
+          ? roster.bots.find((candidate) => candidate.bot && candidate.bot.sessionId === confirmingSessionId)
+          : null;
+        if (!entry || WORKING.has(entryState(entry))) resetConfirm();
+      }
+
+      function errorText(error) {
+        const code = error && error.code;
+        if (code === "BOT_STALE_SESSION") return { text: L.stale };
+        if (code === "BOT_STORE_UNSUPPORTED_VERSION") return { title: L.storeTitle, text: L.storeNewer };
+        if (code === "BOT_STORE_UNREADABLE") return { title: L.storeTitle, text: L.storeUnreadable };
+        return { text: (error && error.message) || L.failureUnknown };
+      }
+
       function el(tag, className, text) {
         const node = document.createElement(tag);
         if (className) node.className = className;
@@ -265,11 +341,18 @@
 
         const head = el("div", "row");
         head.append(el("span", "name", bot.name || bot.id || ""), el("span", "role", bot.role || ""));
-        const state = status && typeof status.status === "string" ? status.status : null;
-        head.append(el("span", "badge " + statusTone(state), state ? statusLabel(state) : "—"));
+        const state = entryState(entry);
+        const missing = isSessionMissing(entry);
+        if (missing) head.append(el("span", "badge bad", L.sessionUnavailable));
+        else head.append(el("span", "badge " + statusTone(state), state ? statusLabel(state) : "—"));
         card.append(head);
 
-        if (entry.error) {
+        const modeText = permissionLabel(entry.permissionMode);
+        if (modeText) card.append(el("div", "line mode", modeText));
+
+        if (missing) {
+          card.append(el("div", "line", L.sessionUnavailableHint));
+        } else if (entry.error) {
           card.append(el("div", "line error", `${L.noStatus}: ${entry.error.message || entry.error.code || ""}`));
         } else if (status) {
           const taskText = status.currentTask && typeof status.currentTask.text === "string" ? status.currentTask.text.trim() : "";
@@ -284,28 +367,43 @@
         }
 
         const actions = el("div", "actions");
+        const isBusy = busy.has(bot.sessionId);
         const openButton = el("button", "", L.open);
         openButton.type = "button";
-        openButton.disabled = busy.has(bot.sessionId);
+        openButton.disabled = isBusy || missing;
         openButton.addEventListener("click", () => openBot(bot));
         const stopButton = el("button", "", L.stop);
         stopButton.type = "button";
-        stopButton.disabled = busy.has(bot.sessionId) || state === "idle" || state === "completed";
+        stopButton.disabled = isBusy || missing || state === "idle" || state === "completed";
         stopButton.addEventListener("click", () => stopBot(bot));
-        actions.append(openButton, stopButton);
+        const confirming = confirmingSessionId === bot.sessionId;
+        const removeButton = el("button", confirming ? "danger" : "", confirming ? L.confirmRemove : L.remove);
+        removeButton.type = "button";
+        removeButton.dataset.removeFor = bot.sessionId;
+        removeButton.disabled = isBusy || WORKING.has(state);
+        removeButton.addEventListener("click", () => onRemoveClick(bot));
+        actions.append(openButton, stopButton, removeButton);
         card.append(actions);
         return card;
       }
 
       function render() {
         renderHeader();
+        // Cards are rebuilt on every render; keep keyboard focus on the same
+        // Remove/Confirm button so a poll cannot drop it mid-confirmation.
+        const focused = document.activeElement;
+        const focusedRemove = focused && focused.dataset ? focused.dataset.removeFor : undefined;
         content.replaceChildren();
         if (!sessionId) {
           content.append(el("p", "empty", L.missingSession));
           return;
         }
         if (lastError) {
-          content.append(el("p", "empty", lastError));
+          const message = errorText(lastError);
+          const wrap = el("div", "empty");
+          if (message.title) wrap.append(el("div", "name", message.title));
+          wrap.append(el("div", "", message.text));
+          content.append(wrap);
           return;
         }
         if (!roster) {
@@ -325,9 +423,10 @@
         const list = el("ul");
         for (const entry of roster.bots) list.append(renderCard(entry));
         content.append(list);
+        if (focusedRemove) focusRemove(focusedRemove);
       }
 
-      async function refresh() {
+      async function refresh(force) {
         if (!sessionId || !bridge) {
           render();
           return;
@@ -336,20 +435,22 @@
         loading = true;
         renderHeader();
         try {
-          const response = await bridge.invoke("pi-bot.roster", { sessionId });
+          const request = force ? { sessionId, refresh: true } : { sessionId };
+          const response = await bridge.invoke("pi-bot.roster", request);
           if (seq !== refreshSeq) return;
           if (!response || response.ok !== true) {
-            const code = response && response.code;
-            lastError = code === "BOT_STALE_SESSION" ? L.stale : (response && response.message) || L.failureUnknown;
+            lastError = { code: response && response.code, message: response && response.message };
             roster = null;
           } else {
             lastError = null;
             roster = response;
           }
+          reconcileConfirm();
         } catch (error) {
           if (seq !== refreshSeq) return;
-          lastError = `${L.failureUnknown} ${error && error.message ? error.message : error}`;
+          lastError = { message: `${L.failureUnknown} ${error && error.message ? error.message : error}` };
           roster = null;
+          resetConfirm();
         } finally {
           if (seq === refreshSeq) {
             loading = false;
@@ -368,6 +469,7 @@
 
       async function openBot(bot) {
         if (!bot || !bot.sessionId) return;
+        resetConfirm();
         busy.add(bot.sessionId);
         render();
         try {
@@ -386,6 +488,7 @@
 
       async function stopBot(bot) {
         if (!bot || !bot.sessionId) return;
+        resetConfirm();
         busy.add(bot.sessionId);
         render();
         try {
@@ -404,9 +507,61 @@
         }
       }
 
+      function focusRemove(botSessionId) {
+        const button = Array.from(content.querySelectorAll("button[data-remove-for]")).find(
+          (candidate) => candidate.dataset.removeFor === botSessionId,
+        );
+        if (button && !button.disabled) button.focus();
+      }
+
+      // Removal cannot be undone from the plugin (the persona and team link
+      // are lost), so it takes a second click within CONFIRM_MS.
+      function onRemoveClick(bot) {
+        if (!bot || !bot.sessionId) return;
+        if (confirmingSessionId !== bot.sessionId) {
+          resetConfirm();
+          confirmingSessionId = bot.sessionId;
+          confirmTimer = setTimeout(() => {
+            confirmTimer = null;
+            confirmingSessionId = null;
+            render();
+          }, CONFIRM_MS);
+          render();
+          focusRemove(bot.sessionId);
+          return;
+        }
+        resetConfirm();
+        removeBot(bot);
+      }
+
+      async function removeBot(bot) {
+        busy.add(bot.sessionId);
+        render();
+        try {
+          const response = await bridge.invoke("pi-bot.remove", {
+            sessionId: bot.sessionId,
+            ownerSessionId: sessionId,
+          });
+          if (response && response.ok === false) {
+            showNotice(
+              response.code === "BOT_RUNNING" ? L.removeBusy : `${L.failure}${response.message || response.code || ""}`,
+              true,
+            );
+          } else {
+            showNotice(L.removed, false);
+          }
+        } catch (error) {
+          showNotice(`${L.failure}${error && error.message ? error.message : error}`, true);
+        } finally {
+          busy.delete(bot.sessionId);
+          render();
+          scheduleRefresh(400);
+        }
+      }
+
       refreshButton.addEventListener("click", () => {
         showNotice("", false);
-        refresh();
+        refresh(true);
       });
       bridge?.on("session:turnEnded", () => scheduleRefresh(400));
       bridge?.on("session:activated", () => scheduleRefresh(250));
@@ -421,6 +576,7 @@
         if (debounceTimer) clearTimeout(debounceTimer);
         refreshTimer = null;
         debounceTimer = null;
+        resetConfirm();
       });
 
       render();

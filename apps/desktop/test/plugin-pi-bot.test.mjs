@@ -21,6 +21,7 @@ const OPERATIONS = [
   { id: "session/collaboration/list", risk: "read" },
   { id: "session/collaboration/result", risk: "read" },
   { id: "session/collaboration/cancel", risk: "write" },
+  { id: "session/list", risk: "read" },
   { id: "session/open", risk: "write" },
   { id: "session/rename", risk: "write" },
   { id: "session/delete", risk: "dangerous" },
@@ -52,13 +53,25 @@ function defaultHandler() {
       case "session/collaboration/list":
         return { sessions: handler.liveSessions };
       case "session/collaboration/status":
+        if (handler.deleted.includes(payload.sessionId)) {
+          throw codedError("NOT_FOUND", `NOT_FOUND: session ${payload.sessionId}`);
+        }
         return {
           sessionId: payload.sessionId,
           title: `Bot ${payload.sessionId}`,
-          status: "idle",
+          status: handler.statuses[payload.sessionId] ?? "idle",
           observedAt: "2026-01-01T00:00:00.000Z",
           recentExchanges: [],
         };
+      case "session/list": {
+        const sessions = [{ id: "lead-1", title: "Lead", permissionMode: "auto" }];
+        for (let index = 1; index <= handler.spawned; index += 1) {
+          const id = `bot-session-${index}`;
+          if (handler.deleted.includes(id)) continue;
+          sessions.push({ id, title: `Bot ${id}`, permissionMode: handler.modes[id] ?? "inherit" });
+        }
+        return { sessions };
+      }
       case "session/collaboration/result":
         return { sessionId: payload.sessionId, text: `result for ${payload.sessionId}` };
       case "session/collaboration/cancel":
@@ -80,6 +93,8 @@ function defaultHandler() {
   handler.liveSessions = [];
   handler.renamed = [];
   handler.deleted = [];
+  handler.statuses = {};
+  handler.modes = {};
   return handler;
 }
 
@@ -378,11 +393,12 @@ test("a team is capped at 16 bots, including creates still in flight", async (t)
   const roster = await invoke("pi-bot.roster", { sessionId: "lead-1" });
   assert.equal(roster.ok, true);
   assert.equal(roster.total, 16);
-  assert.equal(roster.bots.length, 12);
+  assert.equal(roster.bots.length, 16);
   assert.equal(roster.sessionId, "lead-1");
   for (const entry of roster.bots) {
     assert.equal(entry.status.status, "idle");
     assert.equal(entry.error, undefined);
+    assert.equal(entry.permissionMode, "inherit");
   }
 });
 
@@ -595,8 +611,10 @@ test("bot_list merges live session data and hides host-only fields", async (t) =
   ];
   const listed = await tool("bot_list").execute({}, LEAD);
   assert.deepEqual(listed.bots.map((bot) => bot.name), ["Researcher", "Coder"]);
-  assert.equal(listed.bots[0].available, false);
-  assert.equal(listed.bots[0].live, null);
+  // Researcher is outside the collaboration discovery window but still exists.
+  assert.equal(listed.bots[0].available, true);
+  assert.deepEqual(listed.bots[0].live, { title: "Bot bot-session-1", status: "idle" });
+  assert.equal(listed.bots[0].liveError, undefined);
   assert.equal(listed.bots[1].available, true);
   assert.deepEqual(listed.bots[1].live, {
     title: "Coder",
@@ -777,7 +795,7 @@ test("the team panel only reports the active session's team", async (t) => {
   const roster = await invoke("pi-bot.roster", { sessionId: "lead-1" });
   assert.equal(roster.ok, true);
   assert.equal(roster.total, 13);
-  assert.equal(roster.bots.length, 12);
+  assert.equal(roster.bots.length, 13);
   const failed = roster.bots.find((entry) => entry.bot.sessionId === "bot-session-2");
   assert.ok(failed);
   assert.equal(failed.status, null);
@@ -1188,7 +1206,11 @@ test("bot_remove keeps the session by default and frees the name and team slot",
   assert.equal(removed.sessionOutcome, "kept");
   assert.equal(removed.removed.name, "Researcher");
   assert.equal(removed.removed.sessionId, "bot-session-1");
-  assert.equal(calls.length, callsBefore);
+  // The only host call is the read-only working check.
+  assert.deepEqual(
+    calls.slice(callsBefore).map((call) => [call.operation, call.args]),
+    [["session/collaboration/status", [{ sessionId: "bot-session-1" }]]],
+  );
   assert.deepEqual(control.handler.deleted, []);
   assert.deepEqual(control.consents, []);
   assert.deepEqual(readStore().bots, []);
@@ -1276,7 +1298,7 @@ test("bot_remove deletion respects consent, missing sessions, and host refusals"
       assert.equal(readStore().bots.length, 1, "the record should be kept");
       const listed = await tool("bot_list").execute({}, LEAD);
       assert.equal(listed.bots[0].name, "Researcher");
-      assert.equal(listed.bots[0].available, false);
+      assert.equal(listed.bots[0].available, true, "the session was not deleted");
       assert.equal(control.consents.length, 1);
 
       control.handler = base;
@@ -1339,12 +1361,18 @@ test("missing bot sessions are reported and reconciled without rewriting the sto
   );
   const rawBefore = readFileSync(storeFile, "utf8");
   control.handler.liveSessions = [];
-  const listed = await tool("bot_list").execute({}, LEAD);
-  assert.equal(listed.bots[0].available, false);
-  assert.equal(listed.bots[0].live, null);
-  assert.equal(readFileSync(storeFile, "utf8"), rawBefore);
-
   const base = control.handler;
+
+  // A status read that fails for another reason is unknown, never "gone".
+  control.handler = async (input) => {
+    if (input.operation === "session/collaboration/status") throw codedError("HOST_UNAVAILABLE", "status backend down");
+    return base(input);
+  };
+  const unknown = await tool("bot_list").execute({}, LEAD);
+  assert.equal(unknown.bots[0].available, null);
+  assert.equal(unknown.bots[0].live, null);
+  assert.deepEqual(unknown.bots[0].liveError, { code: "HOST_UNAVAILABLE", message: "status backend down" });
+
   control.handler = async (input) => {
     if (input.operation === "session/collaboration/status" || input.operation === "session/collaboration/send") {
       throw codedError("NOT_FOUND", "session not found");
@@ -1352,6 +1380,12 @@ test("missing bot sessions are reported and reconciled without rewriting the sto
     if (input.operation === "session/rename") return { ok: false };
     return base(input);
   };
+  const listed = await tool("bot_list").execute({}, LEAD);
+  assert.equal(listed.bots[0].available, false);
+  assert.equal(listed.bots[0].live, null);
+  assert.equal(listed.bots[0].liveError, undefined);
+  assert.equal(readFileSync(storeFile, "utf8"), rawBefore);
+
   await assert.rejects(tool("bot_status").execute({ bot: "Researcher" }, LEAD), { code: "NOT_FOUND" });
   await assert.rejects(
     tool("bot_send").execute({ bot: "Researcher", message: "hi" }, LEAD),
@@ -1363,16 +1397,238 @@ test("missing bot sessions are reported and reconciled without rewriting the sto
   );
   assert.equal(readFileSync(storeFile, "utf8"), rawBefore);
 
-  control.handler = base;
+  // The missing session has nothing running, so cleanup proceeds after the
+  // status read and never calls session/delete.
   const callsBefore = calls.length;
   const removed = await tool("bot_remove").execute({ bot: "Researcher" }, LEAD);
   assert.equal(removed.ok, true);
   assert.equal(removed.sessionOutcome, "kept");
-  assert.equal(calls.length, callsBefore);
+  assert.deepEqual(calls.slice(callsBefore).map((call) => call.operation), ["session/collaboration/status"]);
+  control.handler = base;
   await assert.rejects(
     tool("bot_send").execute({ bot: "Researcher", message: "hi" }, LEAD),
     { code: "BOT_NOT_FOUND" },
   );
+});
+
+test("bot_remove refuses a bot that is still working, with or without deleting the session", async (t) => {
+  const { tool, control, calls, readStore } = await fixture(t);
+  await tool("bot_create").execute({ name: "Researcher", role: "Finds things" }, LEAD);
+  for (const status of ["running", "queued", "waiting_permission"]) {
+    control.handler.statuses["bot-session-1"] = status;
+    for (const args of [{ bot: "Researcher" }, { bot: "Researcher", deleteSession: true }]) {
+      await assert.rejects(tool("bot_remove").execute(args, LEAD), {
+        code: "BOT_RUNNING",
+        message: new RegExp(`Bot "Researcher" is still working \\(${status}\\)\\. Stop it with bot_cancel`),
+      });
+    }
+  }
+  assert.equal(calls.some((call) => call.operation === "session/delete"), false);
+  assert.deepEqual(control.consents, []);
+  assert.equal(readStore().bots.length, 1);
+
+  const base = control.handler;
+  control.handler = async (input) => {
+    if (input.operation === "session/collaboration/status") throw codedError("HOST_UNAVAILABLE", "host-core is restarting");
+    return base(input);
+  };
+  await assert.rejects(tool("bot_remove").execute({ bot: "Researcher" }, LEAD), { code: "HOST_UNAVAILABLE" });
+  control.handler = async (input) => {
+    if (input.operation === "session/collaboration/status") throw new Error("ipc closed");
+    return base(input);
+  };
+  await assert.rejects(tool("bot_remove").execute({ bot: "Researcher" }, LEAD), {
+    code: "BOT_STATUS_FAILED",
+    message: /Could not check whether bot "Researcher" is working: ipc closed/,
+  });
+  assert.equal(readStore().bots.length, 1, "an unknown working state keeps the record");
+
+  control.handler = base;
+  control.handler.statuses["bot-session-1"] = "completed";
+  const removed = await tool("bot_remove").execute({ bot: "Researcher" }, LEAD);
+  assert.equal(removed.ok, true);
+  assert.deepEqual(readStore().bots, []);
+});
+
+test("the team roster labels bots with their stored permission mode from a cached session list", async (t) => {
+  const { tool, invoke, control, calls } = await fixture(t);
+  await tool("bot_create").execute({ name: "Researcher", role: "Finds things" }, LEAD);
+  await tool("bot_create").execute({ name: "Coder", role: "Writes code" }, LEAD);
+  control.handler.modes["bot-session-2"] = "auto";
+  const listReads = () => calls.filter((call) => call.operation === "session/list").length;
+  const modesOf = (roster) => roster.bots.map((entry) => [entry.bot.name, entry.permissionMode]);
+
+  const first = await invoke("pi-bot.roster", { sessionId: "lead-1" });
+  assert.equal(first.ok, true);
+  assert.deepEqual(modesOf(first), [["Researcher", "inherit"], ["Coder", "auto"]]);
+  const listCall = calls.find((call) => call.operation === "session/list");
+  assert.deepEqual(listCall.args, []);
+  assert.equal(listReads(), 1);
+
+  // Polls inside the cache window reuse the earlier read.
+  control.handler.modes["bot-session-1"] = "ask";
+  assert.deepEqual(modesOf(await invoke("pi-bot.roster", { sessionId: "lead-1" })), [["Researcher", "inherit"], ["Coder", "auto"]]);
+  assert.equal(listReads(), 1);
+
+  // The Refresh button bypasses the cache.
+  const refreshed = await invoke("pi-bot.roster", { sessionId: "lead-1", refresh: true });
+  assert.deepEqual(modesOf(refreshed), [["Researcher", "ask"], ["Coder", "auto"]]);
+  assert.equal(listReads(), 2);
+
+  // A bot created after the cached read forces a new read.
+  await tool("bot_create").execute({ name: "Reviewer", role: "Reviews" }, LEAD);
+  control.handler.modes["bot-session-3"] = "accept-edits";
+  const grown = await invoke("pi-bot.roster", { sessionId: "lead-1" });
+  assert.deepEqual(modesOf(grown), [["Researcher", "ask"], ["Coder", "auto"], ["Reviewer", "accept-edits"]]);
+  assert.equal(listReads(), 3);
+
+  // A failed read omits every label, never fails the roster, and is retried.
+  const base = control.handler;
+  control.handler = async (input) => {
+    if (input.operation === "session/list") throw codedError("HOST_UNAVAILABLE", "down");
+    return base(input);
+  };
+  const failed = await invoke("pi-bot.roster", { sessionId: "lead-1", refresh: true });
+  assert.equal(failed.ok, true);
+  assert.deepEqual(failed.bots.map((entry) => entry.permissionMode), [null, null, null]);
+  assert.deepEqual(failed.bots.map((entry) => entry.status.status), ["idle", "idle", "idle"]);
+  control.handler = base;
+  const recovered = await invoke("pi-bot.roster", { sessionId: "lead-1" });
+  assert.deepEqual(modesOf(recovered), [["Researcher", "ask"], ["Coder", "auto"], ["Reviewer", "accept-edits"]]);
+  assert.equal(listReads(), 5);
+
+  // A session absent from the list gets no label.
+  control.handler.deleted.push("bot-session-2");
+  const absent = await invoke("pi-bot.roster", { sessionId: "lead-1", refresh: true });
+  assert.deepEqual(absent.bots.map((entry) => entry.permissionMode), ["ask", null, "accept-edits"]);
+  const missing = absent.bots[1];
+  assert.equal(missing.status, null);
+  assert.equal(missing.error.code, "NOT_FOUND");
+});
+
+test("the team panel removes a bot from the team and keeps its session", async (t) => {
+  const { tool, invoke, control, calls, readStore } = await fixture(t);
+  await tool("bot_create").execute({ name: "Researcher", role: "Finds things" }, LEAD);
+  await tool("bot_create").execute({ name: "Coder", role: "Writes code" }, LEAD);
+  const before = await invoke("pi-bot.roster", { sessionId: "lead-1" });
+  assert.deepEqual(before.bots.map((entry) => entry.bot.name), ["Researcher", "Coder"]);
+
+  const callsBefore = calls.length;
+  const removed = await invoke("pi-bot.remove", { sessionId: " bot-session-1 ", ownerSessionId: "lead-1" });
+  assert.equal(removed.ok, true);
+  assert.equal(removed.sessionOutcome, "kept");
+  assert.equal(removed.removed.name, "Researcher");
+  assert.equal(removed.removed.sessionId, "bot-session-1");
+  assert.equal(removed.removed.ownerSessionId, undefined);
+  assert.deepEqual(
+    calls.slice(callsBefore).map((call) => [call.operation, call.args]),
+    [["session/collaboration/status", [{ sessionId: "bot-session-1" }]]],
+  );
+  assert.deepEqual(control.handler.deleted, []);
+  assert.deepEqual(control.consents, []);
+  assert.deepEqual(readStore().bots.map((bot) => bot.name), ["Coder"]);
+
+  const after = await invoke("pi-bot.roster", { sessionId: "lead-1" });
+  assert.equal(after.total, 1);
+  assert.deepEqual(after.bots.map((entry) => entry.bot.name), ["Coder"]);
+  await assert.rejects(tool("bot_status").execute({ bot: "Researcher" }, LEAD), { code: "BOT_NOT_FOUND" });
+  const recreated = await tool("bot_create").execute({ name: "Researcher", role: "Finds things" }, LEAD);
+  assert.equal(recreated.bot.sessionId, "bot-session-3", "a removed bot is never re-bound to its old session");
+});
+
+test("the team panel remove refuses stale panels, foreign bots, working bots, and degraded writes", async (t) => {
+  const { tool, invoke, control, calls, readStore, storeFile } = await fixture(t);
+  await tool("bot_create").execute({ name: "Researcher", role: "Finds things" }, LEAD);
+  await tool("bot_create").execute({ name: "Other", role: "Works elsewhere" }, OTHER_LEAD);
+  const payload = { sessionId: "bot-session-1", ownerSessionId: "lead-1" };
+  const callsBefore = calls.length;
+
+  assert.equal((await invoke("pi-bot.remove", { sessionId: "bot-session-1" })).code, "INVALID_ARGUMENT");
+  assert.equal((await invoke("pi-bot.remove", { ownerSessionId: "lead-1" })).code, "INVALID_ARGUMENT");
+  control.active = "lead-2";
+  assert.deepEqual(await invoke("pi-bot.remove", payload), {
+    ok: false,
+    code: "BOT_STALE_SESSION",
+    message: "This team panel belongs to a session that is no longer active.",
+  });
+  control.active = null;
+  assert.equal((await invoke("pi-bot.remove", payload)).code, "BOT_STALE_SESSION");
+  control.active = "lead-1";
+  assert.equal((await invoke("pi-bot.remove", { sessionId: "bot-session-9", ownerSessionId: "lead-1" })).code, "BOT_NOT_FOUND");
+  assert.equal((await invoke("pi-bot.remove", { sessionId: "bot-session-2", ownerSessionId: "lead-1" })).code, "BOT_NOT_FOUND");
+  assert.equal(calls.length, callsBefore, "rejected requests make no host call");
+
+  for (const status of ["running", "queued", "waiting_permission"]) {
+    control.handler.statuses["bot-session-1"] = status;
+    const refused = await invoke("pi-bot.remove", payload);
+    assert.equal(refused.ok, false);
+    assert.equal(refused.code, "BOT_RUNNING");
+    assert.match(refused.message, /is still working/);
+  }
+  control.handler.statuses["bot-session-1"] = "idle";
+
+  const base = control.handler;
+  control.handler = async (input) => {
+    if (input.operation === "session/collaboration/status") throw codedError("HOST_UNAVAILABLE", "status backend down");
+    return base(input);
+  };
+  assert.equal((await invoke("pi-bot.remove", payload)).code, "HOST_UNAVAILABLE");
+  control.handler = async (input) => {
+    if (input.operation === "session/collaboration/status") throw new Error("ipc closed");
+    return base(input);
+  };
+  assert.equal((await invoke("pi-bot.remove", payload)).code, "BOT_STATUS_FAILED");
+  assert.equal(readStore().bots.length, 2, "failed checks keep the record");
+
+  // A second remove (or update) while the first is in flight is refused.
+  let reached;
+  let release;
+  const atStatus = new Promise((resolve) => { reached = resolve; });
+  const gate = new Promise((resolve) => { release = resolve; });
+  control.handler = async (input) => {
+    if (input.operation === "session/collaboration/status") {
+      reached();
+      await gate;
+    }
+    return base(input);
+  };
+  const first = invoke("pi-bot.remove", payload);
+  await atStatus;
+  assert.equal((await invoke("pi-bot.remove", payload)).code, "BOT_BUSY");
+  await assert.rejects(tool("bot_remove").execute({ bot: "Researcher" }, LEAD), { code: "BOT_BUSY" });
+  release();
+  control.handler = base;
+  assert.equal((await first).ok, true);
+  assert.deepEqual(readStore().bots.map((bot) => bot.name), ["Other"]);
+
+  // Persist failure restores the record so the user can retry.
+  await tool("bot_create").execute({ name: "Coder", role: "Writes code" }, LEAD);
+  rmSync(storeFile);
+  mkdirSync(storeFile);
+  const coder = { sessionId: "bot-session-3", ownerSessionId: "lead-1" };
+  const unsaved = await invoke("pi-bot.remove", coder);
+  assert.equal(unsaved.ok, false);
+  assert.equal(unsaved.code, "BOT_PERSIST_FAILED");
+  assert.match(unsaved.message, /Could not remove bot "Coder" from the team/);
+  assert.deepEqual((await invoke("pi-bot.roster", { sessionId: "lead-1" })).bots.map((entry) => entry.bot.name), ["Coder"]);
+  rmSync(storeFile, { recursive: true, force: true });
+  assert.equal((await invoke("pi-bot.remove", coder)).ok, true);
+  assert.deepEqual(readStore().bots.map((bot) => bot.name), ["Other"]);
+});
+
+test("the team panel cleans up a bot whose session no longer exists", async (t) => {
+  const { tool, invoke, control, readStore } = await fixture(t);
+  await tool("bot_create").execute({ name: "Researcher", role: "Finds things" }, LEAD);
+  control.handler.deleted.push("bot-session-1");
+  const roster = await invoke("pi-bot.roster", { sessionId: "lead-1" });
+  assert.equal(roster.bots[0].status, null);
+  assert.equal(roster.bots[0].error.code, "NOT_FOUND");
+  assert.equal(roster.bots[0].permissionMode, null);
+  const removed = await invoke("pi-bot.remove", { sessionId: "bot-session-1", ownerSessionId: "lead-1" });
+  assert.equal(removed.ok, true);
+  assert.equal(removed.sessionOutcome, "kept");
+  assert.deepEqual(readStore().bots, []);
+  assert.deepEqual(control.consents, []);
 });
 
 test("a team store from a newer plugin version is left untouched in read-only mode", async (t) => {
@@ -1421,6 +1677,7 @@ test("a team store from a newer plugin version is left untouched in read-only mo
     ["pi-bot.roster", { sessionId: "lead-1" }],
     ["pi-bot.open-session", { sessionId: "bot-session-1", ownerSessionId: "lead-1" }],
     ["pi-bot.stop", { sessionId: "bot-session-1" }],
+    ["pi-bot.remove", { sessionId: "bot-session-1", ownerSessionId: "lead-1" }],
   ]) {
     const result = await invoke(channel, payload);
     assert.equal(result.ok, false, `${channel} should fail while degraded`);
@@ -1452,6 +1709,7 @@ test("an unreadable team store is protected instead of overwritten", async (t) =
     ["pi-bot.roster", { sessionId: "lead-1" }],
     ["pi-bot.open-session", { sessionId: "bot-session-1", ownerSessionId: "lead-1" }],
     ["pi-bot.stop", { sessionId: "bot-session-1" }],
+    ["pi-bot.remove", { sessionId: "bot-session-1", ownerSessionId: "lead-1" }],
   ]) {
     const result = await invoke(channel, payload);
     assert.equal(result.ok, false, `${channel} should fail while degraded`);

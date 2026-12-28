@@ -1207,6 +1207,7 @@ type SendInput = {
   content: string
   kind?: "task" | "message"
   notifyOnCompletion?: boolean
+  delivery?: "queue" | "immediate"
   idempotencyKey?: string
 }
 type ListInput = {}

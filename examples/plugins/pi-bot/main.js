@@ -13,7 +13,12 @@ const path = require("node:path");
 const STORE_VERSION = 1;
 const STORE_FILE = "bots.json";
 const MAX_BOTS_PER_OWNER = 16;
-const MAX_ROSTER_ENTRIES = 12;
+const MAX_ROSTER_ENTRIES = MAX_BOTS_PER_OWNER;
+// `session/list` returns every session in scope with full summaries, so the
+// roster reuses one read of the permission modes across polls.
+const MODE_CACHE_MS = 60_000;
+// Collaboration statuses in which the bot still has work in flight.
+const WORKING_STATUSES = new Set(["running", "queued", "waiting_permission"]);
 const LIMITS = {
   name: 48,
   role: 80,
@@ -46,6 +51,7 @@ let storeIssue = null; // { code, message } while degraded; no writes are allowe
 const creatingNames = new Set();
 const mutatingBots = new Set();
 const pendingCreates = new Map();
+let modeCache = null; // { fetchedAt, modes: Map<sessionId, permissionMode> }
 
 function fail(code, message) {
   throw Object.assign(new Error(message), { code });
@@ -394,6 +400,58 @@ async function callCollaboration(operation, payload) {
   });
 }
 
+/** The host reports a missing or deleted session as `NOT_FOUND`. */
+function isHostNotFound(error) {
+  return errorCode(error) === "NOT_FOUND";
+}
+
+/**
+ * Refuse to detach a bot that still has work in flight: a detached bot keeps
+ * running and its completion notice would reach a lead that can no longer
+ * address it. A missing session has nothing running, so cleanup proceeds;
+ * any other read failure is surfaced instead of guessing.
+ */
+async function assertBotNotWorking(bot) {
+  let status;
+  try {
+    status = await callCollaboration("status", { sessionId: bot.sessionId });
+  } catch (error) {
+    if (isHostNotFound(error)) return;
+    hostFailure(error, "BOT_STATUS_FAILED", `Could not check whether bot "${bot.name}" is working`);
+  }
+  if (isPlainObject(status) && WORKING_STATUSES.has(status.status)) {
+    fail(
+      "BOT_RUNNING",
+      `Bot "${bot.name}" is still working (${status.status}). Stop it with bot_cancel or from the team panel, then remove it.`,
+    );
+  }
+}
+
+/**
+ * Remove one record and persist, restoring it at its previous index when the
+ * write fails. Callers hold the bot's mutation lock.
+ */
+async function removeRecord(bot) {
+  const index = state.bots.indexOf(bot);
+  if (index < 0) return;
+  state.bots.splice(index, 1);
+  try {
+    await persist();
+  } catch (error) {
+    state.bots.splice(index, 0, bot);
+    throw error;
+  }
+}
+
+function liveView(source, includeUpdatedAt) {
+  const live = { title: source.title, status: source.status };
+  if (includeUpdatedAt) live.updatedAt = source.updatedAt;
+  if (source.modelKey) live.modelKey = source.modelKey;
+  if (source.providerName) live.providerName = source.providerName;
+  if (source.modelName) live.modelName = source.modelName;
+  return live;
+}
+
 // ---------------------------------------------------------------------------
 // Tools
 // ---------------------------------------------------------------------------
@@ -517,24 +575,34 @@ async function handleList(_args, ctx) {
       bySession.set(session.sessionId, session);
     }
   }
-  const bots = ownedBots(ownerSessionId)
+  const team = ownedBots(ownerSessionId)
     .slice()
-    .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)))
-    .map((bot) => {
-      const live = bySession.get(bot.sessionId);
-      const entry = { ...publicBot(bot), live: null, available: Boolean(live) };
-      if (live) {
-        entry.live = {
-          title: live.title,
-          status: live.status,
-          updatedAt: live.updatedAt,
-        };
-        if (live.modelKey) entry.live.modelKey = live.modelKey;
-        if (live.providerName) entry.live.providerName = live.providerName;
-        if (live.modelName) entry.live.modelName = live.modelName;
+    .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));
+  // The collaboration list is a bounded discovery window (most recently
+  // updated Agent sessions), not an index. A bot it omits is checked by id,
+  // and is reported unavailable only when the host confirms it is gone.
+  const bots = await Promise.all(
+    team.map(async (bot) => {
+      const entry = { ...publicBot(bot), live: null, available: false };
+      const listedSession = bySession.get(bot.sessionId);
+      if (listedSession) {
+        entry.live = liveView(listedSession, true);
+        entry.available = true;
+        return entry;
+      }
+      try {
+        const status = await callCollaboration("status", { sessionId: bot.sessionId });
+        entry.live = isPlainObject(status) ? liveView(status, false) : null;
+        entry.available = true;
+      } catch (error) {
+        if (!isHostNotFound(error)) {
+          entry.available = null;
+          entry.liveError = { code: errorCode(error) || "BOT_STATUS_FAILED", message: describeError(error) };
+        }
       }
       return entry;
-    });
+    }),
+  );
   return { ok: true, bots };
 }
 
@@ -767,6 +835,7 @@ async function handleRemove(args, ctx) {
   const bot = findBot(ownerSessionId, ref);
   lockBot(bot.id);
   try {
+    await assertBotNotWorking(bot);
     let sessionOutcome = "kept";
     if (deleteSession) {
       let deleted;
@@ -785,12 +854,9 @@ async function handleRemove(args, ctx) {
     }
 
     const removed = publicBot(bot);
-    const index = state.bots.indexOf(bot);
-    state.bots.splice(index, 1);
     try {
-      await persist();
+      await removeRecord(bot);
     } catch (error) {
-      state.bots.splice(index, 0, bot);
       const hint =
         sessionOutcome === "deleted"
           ? " The session is already gone, but the team record could not be removed and will reappear after a restart; repeat bot_remove to clear it."
@@ -829,7 +895,8 @@ const TOOL_SPECS = [
   {
     name: "bot_list",
     risk: "low",
-    description: "List the bots in this lead session's team together with their live session status.",
+    description:
+      "List the bots in this lead session's team together with their live session status. available: false means the host confirmed the bot's session is gone; available: null means it could not be checked (see liveError), so retry before removing the bot.",
     schema: { type: "object", properties: {} },
     execute: handleList,
   },
@@ -916,7 +983,7 @@ const TOOL_SPECS = [
     name: "bot_remove",
     risk: "high",
     description:
-      "Remove a bot from this team. By default the bot's session is kept. With deleteSession: true the session is permanently deleted after the user's confirmation dialog; a running bot is refused (call bot_cancel first).",
+      "Remove a bot from this team. A bot that is still running, queued, or waiting for approval is refused (call bot_cancel first). By default the bot's session is kept as a normal session; its persona and team link are not recoverable. With deleteSession: true the session is permanently deleted after the user's confirmation dialog.",
     schema: {
       type: "object",
       properties: {
@@ -967,6 +1034,7 @@ async function onUnload() {
   creatingNames.clear();
   mutatingBots.clear();
   pendingCreates.clear();
+  modeCache = null;
 }
 
 // ---------------------------------------------------------------------------
@@ -987,6 +1055,41 @@ async function readActiveSessionId() {
   }
 }
 
+/**
+ * Stored permission modes by session id, from one `session/list` read shared
+ * across roster polls for MODE_CACHE_MS. A bot created after the cached read
+ * forces a new read; `forceRefresh` (the panel's Refresh button) always does.
+ * A failed read returns null and clears the cache, so labels are omitted
+ * rather than guessed and the next poll reads again.
+ */
+async function readPermissionModes(bots, forceRefresh) {
+  const now = Date.now();
+  const cached = modeCache;
+  const usable =
+    !forceRefresh &&
+    cached &&
+    now - cached.fetchedAt < MODE_CACHE_MS &&
+    bots.every((bot) => cached.modes.has(bot.sessionId) || Date.parse(bot.createdAt) < cached.fetchedAt);
+  if (usable) return cached.modes;
+  try {
+    const listed = await pi.desktop.invoke({ operation: "session/list", args: [] });
+    const modes = new Map();
+    for (const session of Array.isArray(listed?.sessions) ? listed.sessions : []) {
+      if (isPlainObject(session) && typeof session.id === "string" && typeof session.permissionMode === "string") {
+        modes.set(session.id, session.permissionMode);
+      }
+    }
+    modeCache = { fetchedAt: now, modes };
+    return modes;
+  } catch (error) {
+    // Drop the previous read too, so the next poll retries instead of
+    // showing labels older than the failure.
+    modeCache = null;
+    console.error("[pi-bot] Failed to read session permission modes", describeError(error));
+    return null;
+  }
+}
+
 async function handleRoster(payload) {
   const ownerSessionId = typeof payload?.sessionId === "string" ? payload.sessionId.trim() : "";
   if (!ownerSessionId) return panelFail("INVALID_ARGUMENT", "sessionId is required");
@@ -1003,20 +1106,26 @@ async function handleRoster(payload) {
     .slice()
     .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)))
     .slice(0, MAX_ROSTER_ENTRIES);
-  const entries = await Promise.all(
-    bots.map(async (bot) => {
-      try {
-        const status = await callCollaboration("status", { sessionId: bot.sessionId });
-        return { bot: publicBot(bot), status };
-      } catch (error) {
-        return {
-          bot: publicBot(bot),
-          status: null,
-          error: { code: errorCode(error) || "BOT_STATUS_FAILED", message: describeError(error) },
-        };
-      }
-    }),
-  );
+  const [modes, entries] = await Promise.all([
+    readPermissionModes(bots, payload?.refresh === true),
+    Promise.all(
+      bots.map(async (bot) => {
+        try {
+          const status = await callCollaboration("status", { sessionId: bot.sessionId });
+          return { bot: publicBot(bot), status };
+        } catch (error) {
+          return {
+            bot: publicBot(bot),
+            status: null,
+            error: { code: errorCode(error) || "BOT_STATUS_FAILED", message: describeError(error) },
+          };
+        }
+      }),
+    ),
+  ]);
+  for (const entry of entries) {
+    entry.permissionMode = (modes && modes.get(entry.bot.sessionId)) || null;
+  }
   return { ok: true, sessionId: ownerSessionId, total: ownedBots(ownerSessionId).length, bots: entries };
 }
 
@@ -1065,6 +1174,40 @@ async function handleStop(payload) {
   }
 }
 
+async function handlePanelRemove(payload) {
+  const sessionId = typeof payload?.sessionId === "string" ? payload.sessionId.trim() : "";
+  const ownerSessionId = typeof payload?.ownerSessionId === "string" ? payload.ownerSessionId.trim() : "";
+  if (!sessionId || !ownerSessionId) {
+    return panelFail("INVALID_ARGUMENT", "sessionId and ownerSessionId are required");
+  }
+  await ensureLoaded();
+  const { active } = await readActiveSessionId();
+  if (active !== ownerSessionId) {
+    return panelFail("BOT_STALE_SESSION", "This team panel belongs to a session that is no longer active.");
+  }
+  if (storeMode !== "ready") {
+    const issue = storeError();
+    return panelFail(issue.code, issue.message);
+  }
+  const bot = state.bots.find(
+    (candidate) => candidate.sessionId === sessionId && candidate.ownerSessionId === ownerSessionId,
+  );
+  if (!bot) return panelFail("BOT_NOT_FOUND", "This bot is not part of the given team.");
+  lockBot(bot.id);
+  try {
+    await assertBotNotWorking(bot);
+    const removed = publicBot(bot);
+    try {
+      await removeRecord(bot);
+    } catch (error) {
+      fail("BOT_PERSIST_FAILED", `Could not remove bot "${removed.name}" from the team (${describeError(error)}).`);
+    }
+    return { ok: true, removed, sessionOutcome: "kept" };
+  } finally {
+    mutatingBots.delete(bot.id);
+  }
+}
+
 async function onPanelInvoke(channel, payload) {
   try {
     switch (channel) {
@@ -1074,6 +1217,8 @@ async function onPanelInvoke(channel, payload) {
         return await handleOpenSession(payload);
       case "pi-bot.stop":
         return await handleStop(payload);
+      case "pi-bot.remove":
+        return await handlePanelRemove(payload);
       default:
         return panelFail("NOT_FOUND", `Unknown panel channel: ${String(channel)}`);
     }

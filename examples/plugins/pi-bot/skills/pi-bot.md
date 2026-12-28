@@ -66,12 +66,16 @@ Avoid it for:
      pass `syncSessionTitle: false` to update metadata only.
    - If the bot's session is gone, the tool fails with `BOT_SESSION_MISSING`.
 7. Remove a bot with `plugin_local_pi_bot_bot_remove`:
-   - By default the bot's session is kept; the name and team slot are freed.
+   - By default the bot's session is kept as a normal session; the name and
+     team slot are freed. The bot's persona and team link cannot be
+     recovered, and a new bot always gets a new session.
    - `deleteSession: true` permanently deletes the session after a host
      confirmation prompt. Do not set it unless the user asked to delete the
-     session; running bots must be cancelled first.
-   - A bot that is running cannot be updated or removed (`BOT_BUSY`); cancel
-     it first.
+     session.
+   - A bot that is running, queued, or waiting for approval cannot be removed
+     (`BOT_RUNNING`); cancel it with `plugin_local_pi_bot_bot_cancel` first.
+   - `BOT_BUSY` means another update or removal of the same bot is still in
+     progress; retry after it finishes.
 8. When reporting to the user, summarize what each bot did and any result they
    must verify. Do not dump raw tool output.
 
@@ -84,14 +88,19 @@ Avoid it for:
 - Bots inherit the project and the permission mode of the session that spawned
   them, including Auto. Treat newly created bots as having the lead's
   privileges.
-- If `bot_list` reports a bot with `available: false`, its session has been
-  deleted outside the team. It cannot receive work; clean it up with
+- If `bot_list` reports a bot with `available: false`, the host confirmed its
+  session no longer exists. It cannot receive work; clean it up with
   `bot_remove` (no need to delete a missing session).
+- `available: null` means the bot's session could not be checked right now
+  (see `liveError`). Do not remove the bot for that; retry `bot_list` or
+  `bot_status` later.
 - If the team store cannot be read or was written by a newer plugin version,
   the bot tools fail with `BOT_STORE_UNREADABLE` or
   `BOT_STORE_UNSUPPORTED_VERSION`. Tell the user instead of retrying; do not
   try to recreate the team.
 - The user can watch the team in the “Bot team” sidebar view, open a bot's
-  session directly, or stop its running task from there.
+  session directly, stop its running task, or remove an idle bot from the
+  team (its session is kept). The view also shows each bot session's
+  permission mode.
 - In Plan and Goal modes these tools are hidden; switch to a normal mode to use
   the bot team.
