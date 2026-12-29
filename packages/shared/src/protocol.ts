@@ -9,8 +9,8 @@ export type ComposerReferenceRequest = {
 
 export const PROTOCOL_VERSION = 11 as const;
 export const SCHEMA_VERSION = 46 as const;
-export const APP_ID = "net.aiuo.pi-desktop";
-export const APP_NAME = "PI-Desktop";
+export const APP_ID = "io.github.hyy12345678.pi-bot";
+export const APP_NAME = "PI Bot";
 export const APP_VERSION = "0.25.2";
 
 export const APP_MENU_COMMANDS = [

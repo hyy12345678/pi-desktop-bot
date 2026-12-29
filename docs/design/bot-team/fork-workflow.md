@@ -114,3 +114,7 @@ the unmerged `main`.
 - `apps/desktop`: 20 failing or cancelled tests in 11 files (Electron
   `sandbox_extension_issue_file_to_process`, plugin websocket and provider
   network tests).
+- `host-core` (also identical before and after the D1 identity change):
+  `review_rpc_records_workspace_scratch_and_approved_external_write_edit`,
+  `outside_paths_prompt_in_plan_and_auto_allows_after_mode_switch`,
+  `user_login_path_probes_a_real_path`.

@@ -81,6 +81,9 @@ const SELF_APP_KEYS: &[&str] = &[
     "pi desktop",
     "com.pi-desktop",
     "pi-desktop-host-core",
+    "pi-bot",
+    "pi bot",
+    "io.github.hyy12345678.pi-bot",
 ];
 
 /// Why this window cannot be picked, or `None` when it can.
