@@ -50,7 +50,7 @@ Host-core crates/host-core/src/team/          (domain: model, repository, rules)
           ├─ schema.sql
           ├─ bots.rs, groups.rs, ledger.rs, work.rs, memory.rs, rights.rs
           crates/host-core/src/rpc/team_rpc.rs (thin adapter, one prefix arm)
-          crates/host-core/src/db/team_migration.rs
+          crates/host-core/src/team/migrations.rs  (own schema version, §3)
 Runtime   packages/agent-runtime/src/team/
           ├─ team-tools.ts                     (AgentTool[] for team sessions)
           └─ team-prompt.ts                    (authoritative "team" section)
@@ -67,12 +67,23 @@ plus `experts-sync.ts`; runtime tool modules like `bash-job-tools.ts` and
 
 ## 3. Data model (host-core)
 
-Migration `db/team_migration.rs` raises `SCHEMA_VERSION` 45 → 46 following
-the existing recipe (`create_migration_backup`, idempotent `initialize`,
-`user_version` bump, wired into both the fresh path and the upgrade chain in
-`db/repositories.rs`). Later phases add 47, 48, … the same way. Every
-migration ships the forced-downgrade test pattern used by
-`shared_root_migration.rs`.
+**The team has its own schema version and never touches `user_version`.**
+`user_version` is upstream's linear sequence (46 since the sync of
+2026-12-29, the number this design first reserved). A fork number taken from
+that sequence would collide: a fork database at 47 would skip upstream's own
+migration 47 on the next sync. Instead:
+
+- A `team_meta(key, value)` table holds `schema_version` for the team.
+- `team::migrations::ensure(conn, path)` runs once in `Database::open`,
+  after upstream's chain (one call in `db/repositories.rs`). It creates the
+  tables on first use and applies team steps 1, 2, 3, … in order, each in a
+  transaction, with `create_migration_backup` before changing a non-empty
+  database.
+- A team version newer than the build disables the team (tools and RPC fail
+  with a clear error) without blocking the rest of the app.
+- The team adds no columns to upstream tables.
+- Each step has tests for a fresh database, an upgrade from every earlier
+  team version, and a newer version.
 
 ### 3.1 Tables
 
@@ -190,7 +201,7 @@ CREATE TABLE team_goals (...);        -- 03 §5.8
 
 The exact P5 columns are specified in 03 and frozen when P5 starts.
 
-The P1 migration also creates `team_groups` (empty until P3), because
+Team schema version 1 (P1) also creates `team_groups` (empty until P3), because
 `team_parts.group_id` references it and SQLite cannot add a foreign key to
 an existing table. Every other later table arrives in its own phase
 migration.
@@ -416,9 +427,10 @@ derived from them.
   `io.github.hyy12345678.pi-bot`), creates bots for live sessions (binding
   the existing session as part 1), and leaves the file untouched. Lead
   sessions become ordinary sessions. The plugin is then retired (05 §P1).
-- **Downgrade**: an older build refuses a newer schema ("newer than
-  supported"), as for every migration. Team sessions remain valid ordinary
-  sessions in the database.
+- **Downgrade**: team tables do not change `user_version`, so a build
+  without the team still opens the database and ignores them; team sessions
+  remain ordinary sessions there. An older team build disables the team when
+  it sees a newer team version (§3).
 - **Remote hosts**: P1–P6 keep the team local. Team sessions are not routed
   through `BackendRouter`; remote-host support is a P7 item.
 
