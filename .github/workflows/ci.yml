@@ -58,6 +58,8 @@ jobs:
       - name: Unit-test the architecture checks
         run: node --test scripts/architecture-growth.test.mjs
 
+      - name: Unit-test the fork worktree tooling
+        run: node --test scripts/fork-worktree.test.mjs
       - name: Unit-test the Pi patch checks
         run: node --test scripts/pi-patch-hash.test.mjs
 

@@ -30,6 +30,7 @@ are carried into these documents and cited where they decide something.
 | [04-security.md](04-security.md) | Threat model, trust boundaries, approvals, private bots, prompt-injection rules |
 | [05-roadmap.md](05-roadmap.md) | Phases P0–P8 with scope, acceptance criteria, tests, risks, migration from the plugin, and the decisions taken |
 | [fork-delta.md](fork-delta.md) | Every upstream file the fork edits, fork-owned paths, and the upstream sync routine |
+| [fork-workflow.md](fork-workflow.md) | How `AGENTS.md` §5 applies in this fork: the worktree script, link and install modes, hard rules, the docs-only exception, Windows |
 
 ## Reading order
 
