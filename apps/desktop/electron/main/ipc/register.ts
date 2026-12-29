@@ -9,6 +9,7 @@ import { ROUTE_LOCAL, type BackendRouter } from "../remote/backend-router";
 import { registerAgentExtensionIpc } from "../agent-extensions-ipc";
 import { readNpmPath, writeNpmPath } from "../npm-preferences";
 import type { SessionSkillScopes } from "../runtime/session-skill-scopes";
+import { markComposerReferences } from "../session-references";
 import { registerAgentIpc } from "./agent-ipc";
 import { registerAppIpc } from "./app-ipc";
 import { registerDiagnosticsIpc } from "./diagnostics-ipc";
@@ -242,12 +243,16 @@ export function registerIpcHandlers(dependencies: RegisterIpcDependencies) {
     // session is owned by a paired remote host is served over RACP-WS; every
     // other call (and every internal invoke, which never reaches this wrapper)
     // runs the existing local handler byte-for-byte unchanged.
-    ipcMain.handle(channel, async (_event, ...args) =>
+    ipcMain.handle(channel, async (event, ...args) =>
       wrap(async () => {
         const router = getBackendRouter?.();
         if (router) {
           const outcome = await router.route(channel, args);
           if (outcome !== ROUTE_LOCAL) return outcome.value;
+        }
+        if ((channel === IPC.invoke.agentPrompt || channel === IPC.invoke.agentSteer || channel === IPC.invoke.agentQueuePush) &&
+            event.sender === getMainWindow()?.webContents && event.senderFrame === event.sender.mainFrame) {
+          markComposerReferences(args[0]);
         }
         return handler(...args);
       }),
@@ -315,6 +320,7 @@ export function registerIpcHandlers(dependencies: RegisterIpcDependencies) {
     enrichSession, plugins, isTurnDispatchable, approvedExecutionIdsBySession,
     getTurnFinalization: dependencies.getTurnFinalization, resolveSessionModel: dependencies.resolveSessionModel });
   registerSessionIpc({
+    requestActivity: () => getAgentHostBridge()?.requests?.activity() ?? {},
     registrar,
     getHost,
     getSidecar,
@@ -337,6 +343,7 @@ export function registerIpcHandlers(dependencies: RegisterIpcDependencies) {
     onSessionDeleted: (sessionId) => {
       pluginViews.closeContext({ sessionId });
       getAgentHostBridge()?.agentHost.forgetSession(sessionId);
+      getAgentHostBridge()?.requests?.forget(sessionId);
       void dependencies.expertServices?.instances.deactivateSession(sessionId).catch(() => undefined);
       void dependencies.expertServices?.confirmations.cancelForSession(sessionId).catch(() => undefined);
       dependencies.continuationCircuitBreaker?.reset(sessionId);
@@ -377,7 +384,7 @@ export function registerIpcHandlers(dependencies: RegisterIpcDependencies) {
   registerGoalsIpc({
     registrar,
     getHost,
-    continueRun: (sessionId) => dependencies.modeServices.runs.continueResumedGoal(sessionId),
+    continueRun: (sessionId, result) => dependencies.modeServices.runs.continueResumedGoal(sessionId, result),
   });
   const invalidateCacheWarming = async () => {
     await getSidecar()?.call("agent.invalidateCacheWarming", { all: true }).catch(() => undefined);
