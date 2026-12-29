@@ -11,7 +11,7 @@ expected to conflict.
 - Upstream: `https://github.com/vastsa/PI-Desktop` (remote `upstream`)
 - Fork: `https://github.com/hyy12345678/pi-desktop-bot` (remote `origin`)
 - Fork point: `c727cbef3` (2026-12-23)
-- Last upstream merge: `3ff7c56b0` (2026-12-29)
+- Last upstream merge: `e24af6967` (2026-12-29)
 
 ## Edited upstream files
 
