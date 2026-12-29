@@ -30,6 +30,7 @@ mod session_restore;
 mod session_scratch;
 mod session_turn_admission;
 mod skill_catalog;
+mod team_rpc;
 mod todos;
 pub(crate) mod tool_control;
 mod window_corner_rpc;
@@ -2018,6 +2019,9 @@ pub(crate) async fn handle_request(
         return modes_rpc::handle(state, &tx, method, params).await;
     }
 
+    if method.starts_with("team.") {
+        return team_rpc::handle(state, &tx, method, params).await;
+    }
     if method.starts_with("experts.") || method.starts_with("task.") {
         return experts_rpc::handle(state, &tx, method, params).await;
     }
@@ -2853,6 +2857,8 @@ pub(crate) async fn handle_request(
                 .get("id")
                 .and_then(|v| v.as_str())
                 .ok_or_else(|| rpc_err(1002, "id required", "INVALID_PARAMS"))?;
+            crate::team::ensure_deletable(&state.lock().await.db, id)
+                .map_err(|e| rpc_err(1001, e.to_string(), e.code))?;
             // Delete = discard for isolated sessions (ADR 0329); a git failure
             // keeps the session.
             worktree_rpc::remove_before_delete(&state, id).await?;

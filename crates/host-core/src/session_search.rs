@@ -130,6 +130,9 @@ pub fn search(db: &Database, query: &str, offset: i64, limit: i64) -> Result<Sea
             })
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;
+    for hit in &mut hits {
+        crate::team::attach(db, std::slice::from_mut(&mut hit.session))?;
+    }
     // One extra row is fetched so the caller learns whether the next page
     // exists without a second query.
     let next_offset = (hits.len() > limit).then(|| offset.saturating_add(limit as i64));

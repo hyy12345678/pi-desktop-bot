@@ -1,7 +1,7 @@
 # 02 — Architecture
 
 - Status: draft for review
-- Decision record: [ADR bot-team-core](../../adr/bot-team-core.md) (Proposed)
+- Decision record: [ADR bot-team-core](../../adr/bot-team-core.md) (Accepted)
 - Facts below were checked against the source at `c8fdbceb7`
   (base `origin/main` `c727cbef3`). File paths are relative to the repository
   root unless stated.
@@ -21,7 +21,7 @@ Renderer ─▶ Preload IPC ─▶ Electron Main ─▶ Rust host-core / Node ag
 | Agent execution stays out of the renderer | Bots run as ordinary sidecar sessions. |
 | `packages/shared` has no desktop dependency | Team wire types go in `packages/shared/src/team.ts`. |
 | Hotspots shrink or stay stable | `rpc/mod.rs` (11,235 LOC), `sessions.rs` (8,456), `runtime.ts` (9,688), `Sidebar.tsx` (2,731), `electron/main/index.ts` (1,290), `app-store.ts` (488) each get at most a routing or wiring line. All logic goes into new modules. |
-| Architecture changes need an ADR | The ADR above is the proposal; it becomes Accepted when P1 lands. |
+| Architecture changes need an ADR | The ADR above records them. |
 
 Documentation drift found while designing: the root `AGENTS.md` §2 routed to
 six scoped `AGENTS.md` files that do not exist (Electron main, IPC,
@@ -213,9 +213,9 @@ migration.
   an explicit user action ("Delete history") in Team settings. This keeps
   group transcripts intact after a member leaves.
 - **Part sessions are never deleted while the bot exists.** The host refuses
-  `session.delete` for a session with a `team_parts` row (new check in the
-  team domain called from the existing delete path, one line in
-  `rpc/mod.rs`). The ordinary sidebar does not show team sessions, so the
+  `session.delete` and a plugin's session delete for a session with a
+  `team_parts` row. `projects.remove` skips these sessions, so they lose their
+  folder but keep their history. The ordinary sidebar does not show team sessions, so the
   user is not offered a delete that would be refused.
 - `ON DELETE CASCADE` on `team_parts.session_id` remains as a safety net for
   project removal paths that hard-delete sessions; the team domain then marks
@@ -224,8 +224,9 @@ migration.
 ### 3.3 Session summaries
 
 `SessionSummary` (`crates/host-core/src/sessions.rs`) gains an optional
-`team: { botId, groupId?, part, state }` field, filled from `team_parts` by
-one `LEFT JOIN` in `SUMMARY_SELECT`. It is additive and
+`team: { botId, groupId?, part, state }` field, filled from `team_parts`
+after the summary query (like the worktree summary), so upstream's SQL is
+unchanged. It is additive and
 `skip_serializing_if = None`, so older consumers are unaffected. The renderer
 uses it to keep team sessions out of Recent and Projects, and to render a bot
 header instead of a session title.
@@ -241,8 +242,8 @@ Bot "Reviewer"
 
 - **Creating a bot** (`team.bot.create`) inserts `team_bots` and, in the
   same transaction, creates its first private part: an `agent` session with
-  `source = 'team'`, the bot's project, model, thinking level, and permission
-  mode, and a `team_parts` row. No collaboration `spawn` is involved, so the
+  the bot's name, project, model, thinking level, and permission mode, and a
+  `team_parts` row, which is what marks the session as a team session. No collaboration `spawn` is involved, so the
   worker rule ("workers cannot create workers") does not apply: who may
   create bots is decided by team rights (03 §3), not by session links.
 - **Profile is the source of truth.** `team.bot.update` updates the profile
@@ -383,8 +384,10 @@ is **its own conversation surface backed by the ledger**.
 
 | Method | Phase | Purpose |
 | --- | --- | --- |
-| `team.bot.list / get / create / update / delete / restore` | P1 | Profile CRUD; delete is soft and user-only |
-| `team.bot.setMain / setPrivate / setPermission` | P1 / P6 | User-only rights changes (caller must be the desktop principal) |
+| `team.open` | P1 | The bots; creates Chief when the team is empty |
+| `team.bot.list / get / create / update / delete` | P1 | Profile CRUD by the user, including Main and preset; delete is soft |
+| `team.bot.restore` | P1 | With the settings page |
+| `team.bot.setPrivate` | P6 | User-only |
 | `team.conversation.open` | P1 | Return (or create) the active private part of a bot |
 | `team.context.forSession` | P1 | Build `teamContext` for launch |
 | `team.tools.execute` | P1 | Run a team tool for a team session |

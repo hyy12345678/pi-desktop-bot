@@ -161,6 +161,9 @@ pub struct SessionSummary {
     pub expert: Option<crate::session_experts::SessionExpertBinding>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub task: Option<crate::session_experts::SessionTaskSlot>,
+    /// Set when the session is a team bot's conversation.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub team: Option<crate::team::TeamBinding>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -1317,6 +1320,7 @@ pub(crate) fn summary_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Sess
         base_mode,
         expert,
         task,
+        team: None,
     })
 }
 
@@ -1341,6 +1345,7 @@ pub fn list_sessions(db: &Database) -> Result<Vec<SessionSummary>> {
         out.push(row?);
     }
     attach_worktrees(db, &mut out)?;
+    crate::team::attach(db, &mut out)?;
     Ok(out)
 }
 
@@ -1507,6 +1512,7 @@ pub fn create_session_with_mode_snapshot(
         base_mode: Some(base_mode),
         expert: None,
         task: Some(crate::session_experts::SessionTaskSlot::None),
+        team: None,
     })
 }
 
@@ -1560,6 +1566,7 @@ pub fn session_summary(db: &Database, id: &str) -> Result<Option<SessionSummary>
         .optional()?;
     if let Some(summary) = summary.as_mut() {
         attach_worktrees(db, std::slice::from_mut(summary))?;
+        crate::team::attach(db, std::slice::from_mut(summary))?;
     }
     Ok(summary)
 }
@@ -1934,6 +1941,7 @@ pub fn fork_session_through(
         base_mode: Some(base_mode),
         expert: source.summary.expert,
         task: Some(crate::session_experts::SessionTaskSlot::None),
+        team: None,
     };
     let messages = records.into_iter().map(record_to_ui).collect();
     Ok(ForkSessionResult::Created(Box::new(SessionDetail {
@@ -5287,6 +5295,7 @@ mod tests {
             base_mode: None,
             expert: None,
             task: None,
+            team: None,
             created_at: "2025-01-01T00:00:00Z".into(),
             updated_at: "2025-01-02T00:00:00Z".into(),
         };
@@ -5344,6 +5353,7 @@ mod tests {
             base_mode: None,
             expert: None,
             task: None,
+            team: None,
             created_at: "2025-01-01T00:00:00Z".into(),
             updated_at: "2025-01-01T00:00:00Z".into(),
         };
@@ -6611,6 +6621,7 @@ mod tests {
             base_mode: None,
             expert: None,
             task: None,
+            team: None,
             created_at: "2025-01-01T00:00:00Z".into(),
             updated_at: "2025-01-01T00:00:00Z".into(),
         };

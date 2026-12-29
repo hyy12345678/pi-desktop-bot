@@ -32,7 +32,7 @@
 | Instructions | ≤ 8,000 chars; standing rules and working style | Same |
 | Model | Any configured, ready model, or "App default" | Same |
 | Thinking level | Only levels the model supports; others hidden | Same |
-| Working folder | A project; changing it starts a new part (§2.5) | Same |
+| Working folder | A project the user has opened; changing it starts a new part once the conversation has messages (§2.5) | Main Bots, user |
 | Permission preset | Ask every time / Accept edits / Auto / Follow app default | **User only** |
 | Main Bot | On/off; at least one Main Bot must remain | **User only** |
 | Private | On/off (P6) | **User only** |
@@ -103,7 +103,8 @@ The caller is the session's bot, or the user for renderer calls.
 
 | Action | Ordinary bot | Main Bot | Group admin (in its group) | User |
 | --- | --- | --- | --- | --- |
-| Edit own profile fields (§2.1, not preset/Main/private) | ✓ | ✓ | ✓ | ✓ |
+| Edit own profile fields (§2.1, not folder/preset/Main/private) | ✓ | ✓ | ✓ | ✓ |
+| Change a working folder (own or another bot's) | — | ✓ | — | ✓ |
 | Create bots, edit other bots | — | ✓ (not private bots) | — | ✓ |
 | Delete bots, set Main, set private, set permission preset | — | — | — | ✓ |
 | Create groups | — | ✓ (creator becomes admin) | — | ✓ |
@@ -331,7 +332,7 @@ a message that tells the model what to do next.
 | Tool | Phase | Caller | Summary |
 | --- | --- | --- | --- |
 | `list_bots` | P1 | any | Roster with role, Main flag, model, status; private bots by name only |
-| `create_bot` | P1 | Main | name, role, instructions?, model?, thinking?, folder?, section?, request_id? |
+| `create_bot` | P1 | Main | name, role, instructions?, model?, thinking?, folder?, section? (a retry fails with `TEAM_NAME_TAKEN`) |
 | `update_bot` | P1 | self / Main | Profile fields except preset, Main, private |
 | `stop_bot` | P1 | own / Main | Stop the bot's current turn; queued input stays |
 | `ask_user` | P1 | any | Choice card in the conversation; ends the turn |
@@ -342,7 +343,7 @@ a message that tells the model what to do next.
 
 Error codes: `TEAM_FORBIDDEN`, `TEAM_NOT_FOUND`, `TEAM_NAME_TAKEN`,
 `TEAM_LIMIT`, `TEAM_MODEL_UNAVAILABLE`, `TEAM_BUSY`, `TEAM_WORK_CYCLE`,
-`TEAM_PRIVATE`, `TEAM_INVALID_ARGUMENT`, `TEAM_CONFLICT`. Host codes such as
+`TEAM_PRIVATE`, `TEAM_INVALID_ARGUMENT`, `TEAM_CONFLICT`, `TEAM_UNAVAILABLE`. Host codes such as
 `PERMISSION_DENIED` and `AGENT_BUSY` pass through.
 
 Limits: 64 live bots, 32 live groups, 12 members per group, 200 open work

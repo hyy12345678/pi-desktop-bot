@@ -41,6 +41,7 @@ mod sessions;
 mod ssh_askpass;
 mod state;
 mod task_slot;
+mod team;
 mod todos;
 mod tool_budget;
 mod tools;

@@ -147,6 +147,13 @@ pub(super) async fn handle(
             .project_session_ids(target)
             .map_err(|e| rpc_err(1000, e.to_string(), "INTERNAL"))?
         {
+            // A bot's conversation outlives its folder: deleting the project
+            // row leaves it without one (`ON DELETE SET NULL`).
+            if crate::team::is_part(&st.db, &id)
+                .map_err(|e| rpc_err(1000, e.to_string(), "INTERNAL"))?
+            {
+                continue;
+            }
             if seen_sessions.insert(id.clone()) {
                 all_session_ids.push(id);
             }

@@ -7,6 +7,7 @@ import type { PermissionMode } from "./permissions.js";
 import type { UiMessage } from "./messages.js";
 import type { PlanHistoryEntry, PlanningState } from "./plans.js";
 import type { SessionWorktreeSummary } from "./worktree.js";
+import type { SessionTeamBinding } from "./team.js";
 
 /**
  * Which authority owns a session's transcript.
@@ -89,6 +90,8 @@ export type SessionSummary = {
    * git worktree. Older hosts and ordinary sessions omit it.
    */
   worktree?: SessionWorktreeSummary;
+  /** Present only for a team bot's conversation. */
+  team?: SessionTeamBinding;
   updatedAt: string;
   createdAt: string;
 };

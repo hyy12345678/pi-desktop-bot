@@ -1,0 +1,83 @@
+//! The team's own schema version.
+//!
+//! `user_version` is upstream's linear sequence, so a fork number taken from it
+//! would make the next upstream migration look already applied. The team keeps
+//! its version in `team_meta` and adds no columns to upstream tables.
+
+use std::path::Path;
+
+use anyhow::{Context, Result};
+use rusqlite::{Connection, OptionalExtension};
+
+use super::TeamError;
+
+pub const TEAM_SCHEMA_VERSION: i64 = 1;
+const SCHEMA_V1: &str = include_str!("schema.sql");
+
+/// Bring the team tables up to this build's version. A newer team version is
+/// left untouched: the rest of the app keeps working and the team reports
+/// itself unavailable.
+pub fn ensure(conn: &Connection, path: &Path) -> Result<()> {
+    if version(conn)? >= TEAM_SCHEMA_VERSION {
+        return Ok(());
+    }
+    // Keep a copy of a database that already holds the user's work. A fresh
+    // file has nothing to protect.
+    let has_sessions: bool =
+        conn.query_row("SELECT EXISTS (SELECT 1 FROM sessions)", [], |row| {
+            row.get(0)
+        })?;
+    if has_sessions {
+        let user_version: i64 = conn.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+        crate::db::create_migration_backup(conn, path, user_version)?;
+    }
+    let tx = conn.unchecked_transaction()?;
+    tx.execute_batch(
+        "CREATE TABLE IF NOT EXISTS team_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)",
+    )?;
+    tx.execute_batch(SCHEMA_V1).context("create team tables")?;
+    tx.execute(
+        "INSERT INTO team_meta (key, value) VALUES ('schema_version', ?1)
+         ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+        [TEAM_SCHEMA_VERSION.to_string()],
+    )?;
+    tx.commit()?;
+    Ok(())
+}
+
+fn version(conn: &Connection) -> Result<i64> {
+    let has_meta: bool = conn.query_row(
+        "SELECT EXISTS (SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'team_meta')",
+        [],
+        |row| row.get(0),
+    )?;
+    if !has_meta {
+        return Ok(0);
+    }
+    let value: Option<String> = conn
+        .query_row(
+            "SELECT value FROM team_meta WHERE key = 'schema_version'",
+            [],
+            |row| row.get(0),
+        )
+        .optional()?;
+    match value {
+        Some(value) => value.parse().context("team schema version is not a number"),
+        None => Ok(0),
+    }
+}
+
+/// Refuse team reads and writes when a newer build wrote the team tables.
+pub fn require_available(conn: &Connection) -> Result<(), TeamError> {
+    let found = version(conn)?;
+    if found == TEAM_SCHEMA_VERSION {
+        Ok(())
+    } else {
+        Err(TeamError::new(
+            "TEAM_UNAVAILABLE",
+            format!(
+                "The team data has version {found}; this build supports {TEAM_SCHEMA_VERSION}. Install the newer PI Bot."
+            ),
+        ))
+    }
+}

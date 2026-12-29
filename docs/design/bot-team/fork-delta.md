@@ -34,9 +34,13 @@ expected to conflict.
 | `scripts/{dev-electron,e2e-electron-boot,export-linux-asar}.mjs`, `scripts/verify-macos-release.sh`, `.github/workflows/{release,linux-package}.yml` | Follow the new bundle and artifact names | D1 | D1 |
 | `apps/desktop/test/{auto-update,ci-workflow,development-branding,development-profile,lifecycle-close-behavior-runtime,lifecycle-confirmation-dialog-user-path,macos-release-lane,macos-release-verification,release-asar,renderer-locale-loading,single-instance}.test.mjs` | Expected names | D1 | D1 |
 
+| `crates/host-core/src/{main.rs,db/repositories.rs,rpc/mod.rs}` | Module lines, the `team::migrations::ensure` call, the `team.` route, the `session.delete` guard | Team domain | P1 |
+| `crates/host-core/src/{sessions.rs,session_search.rs}` | `SessionSummary.team` (and `team: None` in existing literals) filled after the query | Team sessions are recognisable | P1 |
+| `crates/host-core/src/{plugin_sessions.rs,rpc/project_remove_rpc.rs}` | Plugins cannot delete bot conversations; removing a project keeps them | History protection | P1 |
+| `packages/shared/src/types/sessions.ts`, `packages/shared/src/types.ts` | Optional `team` field; export line | Same | P1 |
+
 Planned edits (registration lines only), filled in when each phase lands:
-`crates/host-core/src/db/repositories.rs` (one `team::migrations::ensure` call), `rpc/mod.rs`,
-`sessions.rs` (`SessionSummary.team`), `packages/agent-runtime/src/runtime.ts`,
+`packages/agent-runtime/src/runtime.ts`,
 `packages/host-runtime/src/agent-sidecar.ts`,
 `apps/desktop/electron/main/runtime/session-launch.ts`,
 `apps/desktop/electron/main/index.ts`, `apps/desktop/electron/main/ipc/register.ts`,
@@ -62,9 +66,10 @@ Planned edits (registration lines only), filled in when each phase lands:
 - `scripts/fork-worktree.mjs`, `scripts/fork-worktree.test.mjs`
 - `examples/plugins/pi-bot/`, `apps/desktop/test/plugin-pi-bot.test.mjs`,
   `scripts/e2e-pi-bot*.mjs` (prototype)
-- Planned: `crates/host-core/src/team/`, `crates/host-core/src/rpc/team_rpc.rs`,
-  `packages/agent-runtime/src/team/`,
-  `packages/shared/src/team.ts`, `apps/desktop/electron/main/team/`,
+- `crates/host-core/src/team/`, `crates/host-core/src/rpc/team_rpc.rs`,
+  `packages/shared/src/types/team.ts`
+- Planned: `packages/agent-runtime/src/team/`,
+  `apps/desktop/electron/main/team/`,
   `apps/desktop/src/features/team/`, `scripts/e2e-team-*.mjs`
 
 ## Upstream sync routine (D3)
