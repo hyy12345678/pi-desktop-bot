@@ -20,7 +20,11 @@ test("renderer locale resources load English fallback and the selected catalog",
     resources["zh-CN"].translation["app.starting"],
     catalogs["zh-CN"].app.starting,
   );
-  assert.deepEqual(await loadRendererCatalog("zh-CN"), catalogs["zh-CN"]);
+  // Modules load raw; flattening is where the product name is applied.
+  assert.deepEqual(
+    flattenCatalog(await loadRendererCatalog("zh-CN")),
+    flattenCatalog(catalogs["zh-CN"]),
+  );
 });
 
 test("changing the renderer language loads its catalog before switching", async (t) => {

@@ -33,7 +33,8 @@ scopes exist.
 1. Record the decisions (§Decisions). Done.
 2. Fix `AGENTS.md` §2 routing (it named six `AGENTS.md` files that do not
    exist; 02 §1). Done: the table lists only existing files.
-2a. Implement the app identity (D1) on its own branch.
+2a. Implement the app identity (D1) on its own branch. Done; the surfaces
+    that keep the upstream name are listed in [fork-delta.md](fork-delta.md).
 3. Create `docs/design/bot-team/fork-delta.md` listing every upstream file
    the fork touches, with the reason (02 §11).
 4. Set up the upstream remote and a sync routine (`git fetch upstream`,

@@ -263,6 +263,24 @@ fn our_own_windows_are_never_targetable() {
 }
 
 #[test]
+fn fork_identity_windows_are_recognised_without_our_pid() {
+    // Helper processes draw our windows under another pid, so the key decides.
+    for key in [
+        "io.github.hyy12345678.pi-bot",
+        "io.github.hyy12345678.pi-bot.dev",
+        "PI-Bot.exe",
+        "pi-bot",
+    ] {
+        let raw = target(99, key, "PI Bot", "helper-window");
+        assert_eq!(
+            policy::refusal_for_target(&raw, &[OWN_PID], &Denylist::default()),
+            Some(super::TargetRefusal::SelfTarget),
+            "{key}"
+        );
+    }
+}
+
+#[test]
 fn a_renamed_self_process_is_still_refused() {
     // A helper process with a different pid but one of our app keys.
     let desktop = FakeDesktop::new(vec![target(

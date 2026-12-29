@@ -1,4 +1,4 @@
 provider: github
-owner: vastsa
-repo: PI-Desktop
-updaterCacheDirName: '@pi-desktopdesktop-updater'
+owner: hyy12345678
+repo: pi-desktop-bot
+updaterCacheDirName: 'pi-bot-updater'

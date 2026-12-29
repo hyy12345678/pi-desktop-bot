@@ -30,15 +30,16 @@ import { ko } from "./locales/ko/index.js";
 import { ptBR } from "./locales/pt-BR/index.js";
 
 import type { AppLocale } from "./locale-info.js";
+import { brandCatalog } from "./brand.js";
 
 export const catalogs: Record<AppLocale, EnglishCatalog> = {
-  en,
-  "zh-CN": zhCN,
-  "zh-TW": zhTW,
-  tr,
-  de,
-  es,
-  fr,
-  ko,
-  "pt-BR": ptBR,
+  en: brandCatalog(en),
+  "zh-CN": brandCatalog(zhCN),
+  "zh-TW": brandCatalog(zhTW),
+  tr: brandCatalog(tr),
+  de: brandCatalog(de),
+  es: brandCatalog(es),
+  fr: brandCatalog(fr),
+  ko: brandCatalog(ko),
+  "pt-BR": brandCatalog(ptBR),
 };

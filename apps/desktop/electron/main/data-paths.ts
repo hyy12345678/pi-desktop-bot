@@ -6,6 +6,9 @@ import { APP_NAME } from "@pi-desktop/shared";
  * The two directories that define an installation, and the development split
  * between them.
  *
+ * This fork installs as PI Bot with its own `userData` and `~/.pi-bot`, so it
+ * never opens the database of an upstream PI-Desktop on the same machine.
+ *
  * A packaged PI-Desktop and a `pnpm dev` host used to share both: the
  * name-derived `userData` — where Electron keeps the single-instance lock,
  * renderer `localStorage`, and the plugin panel partitions — and
@@ -17,7 +20,7 @@ import { APP_NAME } from "@pi-desktop/shared";
  * prevent. Neither is workable while someone debugs against the app they use.
  *
  * Only the development side moves, and only these two names differ. A shipped
- * installation keeps `PI-Desktop` and `~/.pi-desktop`, so no upgrade relocates
+ * installation keeps `PI Bot` and `~/.pi-bot`, so no upgrade relocates
  * a user's database, secrets, plugins, or renderer-local state, and
  * `PI_DESKTOP_DATA_DIR` still overrides either profile outright.
  */
@@ -26,10 +29,10 @@ import { APP_NAME } from "@pi-desktop/shared";
 export const DEVELOPMENT_INSTALLATION_NAME = `${APP_NAME} Dev`;
 
 /** Data directory of a shipped installation, below the user's home. */
-export const INSTALLATION_DATA_DIR_NAME = ".pi-desktop";
+export const INSTALLATION_DATA_DIR_NAME = ".pi-bot";
 
 /** Data directory of a development installation, below the user's home. */
-export const DEVELOPMENT_DATA_DIR_NAME = ".pi-desktop-dev";
+export const DEVELOPMENT_DATA_DIR_NAME = ".pi-bot-dev";
 
 export type DataDirInput = {
   /** `PI_DESKTOP_DATA_DIR`; an explicit directory wins over either profile. */

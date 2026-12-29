@@ -25,6 +25,14 @@ expected to conflict.
 | `package.json` | `test:e2e:pi-bot*` scripts | Prototype E2E (retired in P1) | prototype |
 | `packages/shared/src/session-collaboration.ts` | Optional `delivery` on `SessionCollaborationSendRequest` | Type matched the Electron service; candidate for an upstream `fix` PR | prototype |
 | `docs/spec/07-plugins/03-plugin-api.md` | `delivery?` in `SendInput` | Same | prototype |
+| `packages/shared/src/protocol.ts` | `APP_ID`, `APP_NAME` | App identity (D1) | D1 |
+| `apps/desktop/package.json`, `apps/desktop/resources/app-update.yml` | App id, product, executable, package and artifact names, permission prompts, update repository; `extraMetadata.name` gives the updater its own cache directory | D1 | D1 |
+| `apps/desktop/electron/main/{data-paths,updater}.ts`, `crates/host-core/src/{main.rs,tools/ignore_rules.rs}` | `~/.pi-bot`, `~/.pi-bot-dev`; releases link | D1 | D1 |
+| `crates/host-core/src/computer/{policy,tests}.rs` | Computer use also refuses PI Bot's own windows | D1 | D1 |
+| `packages/i18n/src/{index,locale-info}.ts` | Read catalogs through `brand.ts`, so locale files stay identical to upstream | D1 | D1 |
+| `apps/desktop/index.html`, `apps/desktop/src/features/settings/pages/AboutSettings.tsx` | Hard-coded product name | D1 | D1 |
+| `scripts/{dev-electron,e2e-electron-boot,export-linux-asar}.mjs`, `scripts/verify-macos-release.sh`, `.github/workflows/{release,linux-package}.yml` | Follow the new bundle and artifact names | D1 | D1 |
+| `apps/desktop/test/{auto-update,ci-workflow,development-branding,development-profile,lifecycle-close-behavior-runtime,lifecycle-confirmation-dialog-user-path,macos-release-lane,macos-release-verification,release-asar,renderer-locale-loading,single-instance}.test.mjs` | Expected names | D1 | D1 |
 
 Planned edits (registration lines only), filled in when each phase lands:
 `crates/host-core/src/db/repositories.rs` (one `team::migrations::ensure` call), `rpc/mod.rs`,
@@ -35,10 +43,19 @@ Planned edits (registration lines only), filled in when each phase lands:
 `packages/shared/src/protocol.ts`, `apps/desktop/src/stores/app-state.ts`,
 `apps/desktop/src/features/app/AppShell.tsx`,
 `apps/desktop/src/components/Sidebar.tsx`, `apps/desktop/src/lib/settings-search.ts`,
-`packages/i18n/src/locales/*`; and for app identity (D1) the identity
-constants and packaging config.
+`packages/i18n/src/locales/*`.
+
+## Where the upstream name remains (D1)
+
+| Surface | Why it stays | Revisit |
+| --- | --- | --- |
+| Remote hosts: `~/.pi-desktop/pi-host` install and `apps/pi-host` default data directory | The pi-host artifact is downloaded from upstream releases. **Do not point PI Bot at a machine that upstream PI-Desktop also manages** | P7 |
+| In-app "report an issue" and the pi-host download (`GITHUB_REPO`) | One constant serves both, and the fork publishes no releases | P8 |
+| Icons | No fork artwork yet | P8 |
+| Agent system prompts, `X-Title` and OAuth/MCP client names, LAN web page, changelog, `PI_DESKTOP_*` variables, `pi-desktop://` session links | Sent to models or third parties, internal contracts, or not yet reachable in the fork's flows | P1 (prompts), P7 (LAN page) |
 
 ## Fork-owned paths
+- `packages/i18n/src/brand.ts`, `packages/i18n/test/brand.test.mjs`
 
 - `docs/design/bot-team/` (including `fork-workflow.md`), `docs/design/pi-bot/`,
   `docs/adr/bot-team-core.md`
