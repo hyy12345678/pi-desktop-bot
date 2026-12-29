@@ -2,6 +2,8 @@ import type { AgentHost, Principal } from "@pi-desktop/agent-host";
 import { RacpError } from "@pi-desktop/agent-host";
 import {
   RACP_OPERATIONS,
+  RacpRequestContextSchema,
+  catalogOperations,
   isWorkspaceSkillList,
   isWorkspaceSkillRead,
   raisesPermissionMode,
@@ -12,12 +14,15 @@ import {
   type RacpParams,
   type RacpPermissionMode,
   type RacpResult,
+  type RacpRole,
   type RacpServerCapabilities,
 } from "@pi-desktop/shared";
+import type Type from "typebox";
 import * as Value from "typebox/value";
 
 import type { DeviceTokenAuthenticator } from "./auth.js";
 import type { RacpHostOperations } from "./host-operations.js";
+import type { IdempotencyLedger } from "./idempotency.js";
 import type { RacpConnection } from "./server.js";
 
 export type OperationContext = {
@@ -25,20 +30,23 @@ export type OperationContext = {
   principal: Principal;
   agentHost: AgentHost;
   operations: RacpHostOperations;
-  authenticator: DeviceTokenAuthenticator;
+  authenticator: Pick<DeviceTokenAuthenticator, "pair">;
   limits: RacpLimits;
   capabilities: RacpServerCapabilities;
   traceId: string;
   now: () => number;
   revokeDevice: (deviceId: string) => Promise<boolean>;
-  deliverEvent: (envelope: RacpEventEnvelope) => void;
+  setDeviceRoles: (deviceId: string, roles: RacpRole[]) => Promise<void>;
+  ledger: IdempotencyLedger;
+  /** `false` when a durable event no longer fits the connection's send queue. */
+  deliverEvent: (envelope: RacpEventEnvelope) => boolean;
   closeSubscription: (subscriptionId: string, error: RacpError, lastSafeCursor: RacpCursor) => void;
   log: (level: "info" | "warn" | "error", message: string, data?: Record<string, unknown>) => void;
 };
 
 /** Catalog operations no Host performs yet; they are never advertised. */
 type UnboundOperation =
-  | "connection/initialize" | "host/list" | "attachment/create" | "attachment/complete" | "tools/advertise" | "session/archive";
+  | "connection/initialize" | "host/list" | "tools/advertise" | "session/archive";
 type BoundOperation = Exclude<RacpOperation, UnboundOperation>;
 
 type Handlers = {
@@ -55,7 +63,10 @@ export function availableOperations(host: RacpHostOperations): RacpOperation[] {
   const missing = new Set<string>();
   if (!host.workspaceFiles) missing.add("workspace/files");
   if (!host.workspacePluginFiles) missing.add("workspace/pluginFiles");
-  if (!host.revokeDevice) missing.add("session/revoke");
+  if (!host.revokeDevice) missing.add("session/revoke").add("device/revoke");
+  if (!host.catalog) for (const name of Object.keys(catalogOperations)) missing.add(name);
+  if (!host.devices) missing.add("device/list").add("device/setRoles");
+  if (!host.attachments) for (const name of ["attachment/create", "attachment/append", "attachment/complete", "blob/read"]) missing.add(name);
   return ["connection/initialize" as const, ...(Object.keys(handlers) as BoundOperation[])].filter((operation) =>
     !missing.has(operation) &&
     (host.terminal || !operation.startsWith("terminal/")) &&
@@ -64,13 +75,26 @@ export function availableOperations(host: RacpHostOperations): RacpOperation[] {
 
 /** Validate against the catalog and run one operation the Host offers. */
 export async function runOperation(operation: RacpOperation, context: OperationContext, params: unknown): Promise<unknown> {
-  const { params: schema } = RACP_OPERATIONS[operation];
-  if (!Value.Check(schema, params)) {
-    const first = Value.Errors(schema, params)[Symbol.iterator]().next().value as { path?: string; message?: string } | undefined;
-    throw new RacpError("INVALID_ARGUMENT", `invalid params${first?.path ? ` at ${first.path}` : ""}: ${first?.message ?? "schema mismatch"}`);
-  }
+  const definition = RACP_OPERATIONS[operation];
   const handler = handlers[operation as BoundOperation] as (context: OperationContext, params: unknown) => Promise<unknown>;
-  return handler(context, params);
+  if (definition.idempotency !== "key") {
+    validate(definition.params, params);
+    return handler(context, params);
+  }
+  // Keyed operations carry the common request context beside their own fields.
+  const { context: request, ...input } = params as { context?: unknown };
+  validate(definition.params, input);
+  if (request === undefined) return handler(context, input);
+  validate(RacpRequestContextSchema, request);
+  const key = request.idempotencyKey;
+  if (!key) return handler(context, input);
+  return context.ledger.run({ subject: context.principal.subject, operation, key }, input, () => handler(context, input));
+}
+
+function validate<T extends Type.TSchema>(schema: T, value: unknown): asserts value is Type.Static<T> {
+  if (Value.Check(schema, value)) return;
+  const first = Value.Errors(schema, value)[Symbol.iterator]().next().value as { path?: string; message?: string } | undefined;
+  throw new RacpError("INVALID_ARGUMENT", `invalid params${first?.path ? ` at ${first.path}` : ""}: ${first?.message ?? "schema mismatch"}`);
 }
 
 /** Selecting a broader mode replaces approval, so it needs the approver role (security §4.3). */
@@ -99,8 +123,24 @@ const toolOwner = (context: OperationContext) => ({
   deviceId: context.principal.subject, connectionId: context.connection.id,
 });
 
+const catalog = (context: OperationContext) => offered(context.operations.catalog, "the session catalog");
+
 /** The operation catalog bound to the Agent Host module and the Host operations. */
 const handlers: Handlers = {
+  "project/catalog": (context, input) => catalog(context)["project/catalog"](input, context.principal),
+  "project/organize": (context, input) => catalog(context)["project/organize"](input, context.principal),
+  "session/catalog": (context, input) => catalog(context)["session/catalog"](input, context.principal),
+  "session/organize": async (context, input) => {
+    const result = await catalog(context)["session/organize"](input, context.principal);
+    await publishChanged(context, input.sessionId);
+    return result;
+  },
+  "session/conversation": (context, input) => catalog(context)["session/conversation"](input, context.principal),
+  "session/transcript": (context, input) => catalog(context)["session/transcript"](input, context.principal),
+  "session/models": (context, input) => catalog(context)["session/models"](input, context.principal),
+  "session/selectModel": (context, input) => catalog(context)["session/selectModel"](input, context.principal),
+  "session/selectThinking": (context, input) => catalog(context)["session/selectThinking"](input, context.principal),
+  "session/context": (context, input) => catalog(context)["session/context"](input, context.principal),
   "connection/ping": async (context) => ({ ok: true, serverTime: new Date(context.now()).toISOString() }),
   "connection/pair": async (context, input) => {
     if (context.connection.auth.kind !== "pairing") {
@@ -121,6 +161,16 @@ const handlers: Handlers = {
     // The pairing connection stays unprivileged: the client reconnects with the device token.
     return { deviceId: paired.deviceId, deviceToken: paired.token, roles: ["owner"] };
   },
+
+  "device/list": async (context) => ({
+    devices: (await offered(context.operations.devices, "device administration").list())
+      .map((device) => ({ ...device, current: device.id === context.principal.subject })),
+  }),
+  "device/setRoles": async (context, input) => {
+    await context.setDeviceRoles(input.deviceId, input.roles);
+    return { ok: true };
+  },
+  "device/revoke": async (context, input) => ({ revoked: await context.revokeDevice(input.deviceId) }),
 
   "workspace/files": async (context, input) => {
     const result = await offered(context.operations.workspaceFiles, "workspace files").read(input);
@@ -210,18 +260,35 @@ const handlers: Handlers = {
         details: { limit: context.limits.maxSubscriptionsPerConnection },
       });
     }
+    let lastSafeCursor = input.after;
+    let subscriptionId: string | undefined;
+    let slow = false;
+    // Replay runs inside `subscribe`, before its id is known.
+    const stop = () => {
+      slow = true;
+      if (!subscriptionId) return;
+      context.agentHost.unsubscribe(subscriptionId, input.sessionId);
+      context.closeSubscription(subscriptionId, new RacpError("CLIENT_TOO_SLOW", "the connection's send queue is full"), lastSafeCursor!);
+    };
     const result = context.agentHost.subscribe(
       context.principal,
       { scope: input.scope, ...(input.sessionId ? { sessionId: input.sessionId } : {}), ...(input.after ? { after: input.after } : {}) },
       {
-        deliver: (envelope) => context.deliverEvent(envelope),
-        close: (error, lastSafeCursor) => context.closeSubscription(result.subscriptionId, error, lastSafeCursor),
+        deliver: (envelope) => {
+          if (slow) return;
+          if (!context.deliverEvent(envelope)) return stop();
+          if (envelope.sequence !== undefined) lastSafeCursor = { epoch: envelope.epoch, sequence: envelope.sequence };
+        },
+        close: (error, cursor) => context.closeSubscription(result.subscriptionId, error, cursor),
       },
     );
     context.connection.subscriptions.set(result.subscriptionId, {
       id: result.subscriptionId,
       ...(input.sessionId ? { sessionId: input.sessionId } : {}),
     });
+    subscriptionId = result.subscriptionId;
+    lastSafeCursor ??= { epoch: result.starting.epoch, sequence: Math.max(0, result.starting.sequence - 1) };
+    if (slow) stop();
     return result;
   },
   "events/unsubscribe": async (context, input) => {
@@ -241,10 +308,12 @@ const handlers: Handlers = {
     if (Buffer.byteLength(input.input.text, "utf8") > context.limits.maxPromptBytes) {
       throw new RacpError("PAYLOAD_TOO_LARGE", "prompt exceeds maxPromptBytes");
     }
-    if (input.input.attachments?.length) {
-      throw new RacpError("CAPABILITY_UNAVAILABLE", "attachments are not offered by this Host");
-    }
-    return context.agentHost.startTurn(context.principal, {
+    const ids = input.input.attachments ?? [];
+    const uploads = ids.length ? offered(context.operations.attachments, "attachments") : undefined;
+    const attachments = uploads?.resolve(ids, input.sessionId, context.principal.subject);
+    if (attachments) await requireSession(context, input.sessionId);
+    const release = await context.operations.admitTurn?.(input.sessionId);
+    const started = await context.agentHost.startTurn(context.principal, {
       sessionId: input.sessionId,
       ...(input.idempotencyKey ? { idempotencyKey: input.idempotencyKey } : {}),
       ...(input.admission ? { admission: input.admission } : {}),
@@ -252,9 +321,12 @@ const handlers: Handlers = {
         text: input.input.text,
         ...(input.input.sessionMessageId ? { sessionMessageId: input.input.sessionMessageId } : {}),
         ...(input.input.messageId ? { userMessageId: input.input.messageId } : {}),
+        ...(attachments ? { attachments } : {}),
       },
       context: input.context,
-    });
+    }).finally(release);
+    uploads?.retain(ids);
+    return started;
   },
   "turn/get": async (context, input) => ({ turn: context.agentHost.getTurn(input.turnId) }),
   "turn/stop": async (context, input) => ({ turn: await context.agentHost.stopTurn(context.principal, input.turnId) }),
@@ -263,6 +335,21 @@ const handlers: Handlers = {
   "turn/prioritize": async (context, input) => ({ turn: await context.agentHost.prioritizeTurn(context.principal, input.turnId) }),
   "approval/respond": async (context, input) => context.agentHost.respondApproval(context.principal, input),
   "input/respond": async (context, input) => context.agentHost.respondInput(context.principal, input),
+
+  "attachment/create": async (context, input) => {
+    const uploads = offered(context.operations.attachments, "attachments");
+    await requireSession(context, input.sessionId);
+    return { attachment: await uploads.create(input, context.principal.subject) };
+  },
+  "attachment/append": async (context, input) => {
+    const bytes = Buffer.from(input.data, "base64");
+    if (bytes.toString("base64") !== input.data) throw new RacpError("INVALID_ARGUMENT", "data is not base64");
+    return offered(context.operations.attachments, "attachments").append(input.attachmentId, input.offset, bytes, context.principal.subject);
+  },
+  "attachment/complete": async (context, input) => ({
+    attachment: await offered(context.operations.attachments, "attachments").complete(input.attachmentId, context.principal.subject),
+  }),
+  "blob/read": async (context, input) => offered(context.operations.attachments, "attachments").readBlob(input.ref, input.offset, input.length),
 
   "terminal/open": async (context, input) => {
     const terminal = offered(context.operations.terminal, "terminals");

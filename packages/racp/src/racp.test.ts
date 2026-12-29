@@ -3,6 +3,7 @@ import type { AgentEventEnvelope, RacpEventEnvelope, RacpInitializeResult, RacpR
 
 import { hashToken, newDeviceToken, newPairingToken } from "./auth.js";
 import { RacpClient } from "@pi-desktop/racp-client";
+import { IdempotencyLedger } from "./idempotency.js";
 import { MemoryLink, OWNER_TOKEN, VIEWER_TOKEN, flush, harness } from "./test-harness.js";
 
 function envelope(sessionId: string, turnId: string, event: AgentEventEnvelope["event"]): AgentEventEnvelope {
@@ -418,6 +419,119 @@ describe("RACP 1.1 operation list and compatibility", () => {
     await save(["controller", "approver"]);
     const both = await h.connect(token);
     expect(await both.client.request("session/configure", raise)).toMatchObject({ session: { permissionMode: "auto" } });
+  });
+});
+
+describe("RACP attachments", () => {
+  it("runs a turn with uploaded attachments and keeps them for its device and session", async () => {
+    const owners: string[] = [];
+    const retained: string[] = [];
+    const attachment = { id: "att_1", sessionId: "s1", name: "a.txt", mimeType: "text/plain", sizeBytes: 2, sha256: "0".repeat(64), status: "ready" as const, expiresAt: "2026-09-18T01:00:00.000Z" };
+    const chunks: string[] = [];
+    const h = await harness({ operations: { attachments: {
+      create: async (_input, owner) => { owners.push(owner); return attachment; },
+      append: async (_id, offset, bytes) => { chunks.push(`${offset}:${Buffer.from(bytes).toString()}`); return { receivedBytes: offset + bytes.byteLength }; },
+      complete: async () => attachment,
+      resolve: (ids, sessionId, owner) => {
+        if (ids[0] !== "att_1" || sessionId !== "s1" || owner !== "dev_owner") throw Object.assign(new Error("unknown"), { code: "NOT_FOUND" });
+        return [{ path: "/data/scratch/s1/a.txt", name: "a.txt", kind: "file" }];
+      },
+      retain: (ids) => { retained.push(...ids); },
+      readBlob: async (ref) => ({ data: ref, sizeBytes: 1, eof: true }),
+    } } });
+    const { client } = await h.connect(OWNER_TOKEN);
+    expect(client.initialized?.capabilities.attachments).toBe(true);
+    await client.call("attachment/create", { sessionId: "s1", name: "a.txt", mimeType: "text/plain", sizeBytes: 2, sha256: "0".repeat(64) });
+    await expect(client.call("attachment/create", { sessionId: "gone", name: "a.txt", mimeType: "text/plain", sizeBytes: 2, sha256: "0".repeat(64) })).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await client.call("attachment/append", { attachmentId: "att_1", offset: 0, data: Buffer.from("hi").toString("base64") });
+    await expect(client.call("attachment/append", { attachmentId: "att_1", offset: 2, data: "not base64!" })).rejects.toMatchObject({ code: "INVALID_ARGUMENT" });
+    await client.call("attachment/complete", { attachmentId: "att_1" });
+    const start = (attachments: string[]) => client.call("turn/start", { sessionId: "s1", input: { text: "read", attachments }, context: context("r1") });
+    await expect(start(["att_2"])).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await start(["att_1"]);
+    expect(h.runtime.prompts[0]?.attachments).toEqual([{ path: "/data/scratch/s1/a.txt", name: "a.txt", kind: "file" }]);
+    expect({ owners, chunks, retained }).toEqual({ owners: ["dev_owner"], chunks: ["0:hi"], retained: ["att_1"] });
+  });
+});
+
+describe("RACP mutations and slow clients", () => {
+  it("runs a keyed mutation once and separates devices, input and failures", async () => {
+    const h = await harness();
+    const { client } = await h.connect(OWNER_TOKEN);
+    const create = (title: string) => client.call("session/create", { title }, { idempotencyKey: "k1" });
+    const [first, second] = await Promise.all([create("One"), create("One")]);
+    expect(second.session.id).toBe(first.session.id);
+    expect((await create("One")).session.id).toBe(first.session.id);
+    expect(h.sessions.size).toBe(2);
+    await expect(create("Two")).rejects.toMatchObject({ code: "IDEMPOTENCY_CONFLICT" });
+
+    const fork = () => client.call("session/fork", { sessionId: "later" }, { idempotencyKey: "k2" });
+    await expect(fork()).rejects.toMatchObject({ code: "NOT_FOUND" });
+    h.sessions.set("later", { ...h.sessions.get("s1")!, id: "later" });
+    expect((await fork()).session.id).toBe("later-fork");
+
+    const token = newDeviceToken();
+    await h.store.saveDevice({ deviceId: "dev_other", label: "other", roles: ["owner"], tokenHash: hashToken(token), createdAt: "2026-09-18T00:00:00.000Z" });
+    const other = await h.connect(token);
+    const theirs = await other.client.call("session/create", { title: "One" }, { idempotencyKey: "k1" });
+    expect(theirs.session.id).not.toBe(first.session.id);
+  });
+
+  it("forgets old results within its bounds but never a running one", async () => {
+    let now = 0;
+    let finish!: (value: string) => void;
+    let runs = 0;
+    const ledger = new IdempotencyLedger({ maxEntries: 2, maxAgeMs: 100, now: () => now });
+    const run = (key: string, work: () => Promise<string> = async () => `r${++runs}`) => ledger.run({ subject: "d", operation: "o", key }, {}, work);
+    const running = run("slow", () => new Promise((resolve) => { finish = resolve; }));
+    for (const key of ["a", "b", "c"]) await run(key);
+    expect(await run("c")).toBe("r3");
+    expect(await run("c")).toBe("r3");
+    expect(await run("a")).toBe("r4");
+    const joined = run("slow");
+    finish("done");
+    expect(await Promise.all([running, joined])).toEqual(["done", "done"]);
+    now = 1_000;
+    expect(await run("a")).toBe("r5");
+  });
+
+  it("drops ephemeral events first, then closes the stream of a client that stopped reading", async () => {
+    const h = await harness();
+    const closed: unknown[] = [];
+    const slow = await h.connect(OWNER_TOKEN, { onSubscriptionClosed: (notice) => closed.push(notice) });
+    const healthy = await h.connect(OWNER_TOKEN);
+    for (const { client } of [slow, healthy]) await client.request("events/subscribe", { scope: "session", sessionId: "s1" });
+    const publish = (kind: "session.changed" | "item.delta") => h.host.hub.publish({ scope: "session", sessionId: "s1", kind, revision: 0, payload: {} });
+    publish("session.changed");
+    slow.link().buffered = 3 * 1024 * 1024;
+    publish("item.delta");
+    publish("session.changed");
+    slow.link().buffered = 4 * 1024 * 1024;
+    publish("session.changed");
+    publish("session.changed");
+    await flush();
+    expect(slow.events.map((event) => event.kind)).toEqual(["session.changed", "session.changed"]);
+    expect(closed).toEqual([expect.objectContaining({ error: expect.objectContaining({ code: "CLIENT_TOO_SLOW" }), lastSafeCursor: expect.objectContaining({ sequence: 2 }) })]);
+    expect(healthy.events).toHaveLength(5);
+    slow.link().buffered = 0;
+    await slow.client.request("events/subscribe", { scope: "session", sessionId: "s1", after: slow.client.cursorFor("s1") });
+    await flush();
+    expect(slow.events.map((event) => event.sequence)).toEqual([1, 2, 3, 4]);
+  });
+
+  it("records each mutation without its parameters", async () => {
+    const records: Array<Record<string, unknown>> = [];
+    const h = await harness({ log: (_level, message, data) => { if (message === "racp mutation") records.push(data!); } });
+    const owner = await h.connect(OWNER_TOKEN);
+    const viewer = await h.connect(VIEWER_TOKEN);
+    await owner.client.request("session/list");
+    await owner.client.request("session/rename", { sessionId: "s1", title: "Secret plan" });
+    await viewer.client.request("session/rename", { sessionId: "s1", title: "Secret plan" }).catch(() => undefined);
+    expect(records).toMatchObject([
+      { operation: "session/rename", subject: "dev_owner", outcome: "ok", sessionId: "s1" },
+      { operation: "session/rename", subject: "dev_viewer", outcome: "FORBIDDEN", sessionId: "s1" },
+    ]);
+    expect(JSON.stringify(records)).not.toContain("Secret plan");
   });
 });
 
