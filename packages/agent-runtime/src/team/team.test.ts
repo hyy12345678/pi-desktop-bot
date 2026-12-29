@@ -1,0 +1,126 @@
+import type { TeamContext } from "@pi-desktop/shared";
+import { getCurrentSystemMessage } from "@earendil-works/pi-ai";
+import { describe, expect, it, vi } from "vitest";
+import { DesktopAgentRuntime } from "../runtime.js";
+import { MAX_TEAM_SECTION_CHARS, teamPrompt } from "./team-prompt.js";
+
+const chief: TeamContext = {
+  bot: { id: "bot_1", name: "Chief", role: "Team lead", isMain: true, instructions: "Keep bots focused." },
+  roster: [{ name: "Reviewer", role: "Reviews diffs", isMain: false }],
+};
+const reviewer: TeamContext = {
+  bot: { id: "bot_2", name: "Reviewer", role: "Reviews diffs", isMain: false, instructions: "" },
+  roster: [{ name: "Chief", role: "Team lead", isMain: true }],
+};
+
+function createRuntime(team: TeamContext | undefined, call = vi.fn()) {
+  return new DesktopAgentRuntime({
+    host: { call, onNotification: () => () => {} } as never,
+    sessionId: "session-1",
+    mode: "agent",
+    team,
+    provider: {
+      id: "local",
+      name: "Local",
+      modelId: "m1",
+      baseUrl: "http://127.0.0.1:1/v1",
+      apiKey: "",
+      authKind: "none",
+      supportsReasoning: false,
+      supportedThinkingLevels: ["off"],
+    },
+    commandShell: { id: "bash", label: "Bash", dialect: "posix", available: true, isDefault: true },
+    thinkingLevel: "off",
+    onEvent: () => {},
+  });
+}
+
+type RuntimeView = {
+  activeTools(): Array<{ name: string; execute(id: string, args: unknown): Promise<unknown> }>;
+  agent: { state: { messages: Parameters<typeof getCurrentSystemMessage>[0] } };
+};
+
+const view = (runtime: DesktopAgentRuntime) => runtime as unknown as RuntimeView;
+const toolNames = (runtime: DesktopAgentRuntime) => view(runtime).activeTools().map((tool) => tool.name);
+const sections = (runtime: DesktopAgentRuntime) =>
+  getCurrentSystemMessage(view(runtime).agent.state.messages)?.sections ?? {};
+
+describe("team prompt", () => {
+  it("states the bot's identity, instructions and the other bots", () => {
+    const prompt = teamPrompt(chief);
+    expect(prompt).toContain("You are Chief, Team lead");
+    expect(prompt).toContain("You are a Main Bot");
+    expect(prompt).toContain("Keep bots focused.");
+    expect(prompt).toContain("- Reviewer: Reviews diffs");
+    expect(teamPrompt(reviewer)).toContain("You are not a Main Bot");
+    expect(teamPrompt(reviewer)).not.toContain("standing instructions");
+  });
+
+  it("cuts a long roster and keeps the instructions whole", () => {
+    const instructions = "x".repeat(8_000);
+    const prompt = teamPrompt({
+      bot: { ...chief.bot, instructions },
+      roster: Array.from({ length: 63 }, (_, index) => ({
+        name: `Bot ${index}`,
+        role: "r".repeat(80),
+        isMain: false,
+      })),
+    });
+    expect(prompt).toContain(instructions);
+    expect(prompt).toContain("Use list_bots to see them.");
+    expect(prompt.length - instructions.length).toBeLessThanOrEqual(MAX_TEAM_SECTION_CHARS);
+  });
+});
+
+describe("a bot's runtime", () => {
+  it("declares the team tools up front and offers no delegation or plan switch", () => {
+    const names = toolNames(createRuntime(chief));
+    expect(names).toEqual(expect.arrayContaining(["list_bots", "create_bot", "update_bot", "asktool", "Bash"]));
+    for (const absent of ["Task", "TaskSend", "TaskList", "TaskStop", "EnterPlanMode"]) {
+      expect(names).not.toContain(absent);
+    }
+  });
+
+  it("leaves an ordinary session without team tools or a team section", () => {
+    const runtime = createRuntime(undefined);
+    expect(toolNames(runtime)).not.toContain("list_bots");
+    expect(toolNames(runtime)).toContain("TaskList");
+    expect(sections(runtime).team).toBeUndefined();
+  });
+
+  it("puts identity in the system prompt and follows profile edits", () => {
+    const runtime = createRuntime(chief);
+    expect(sections(runtime).team).toContain("You are Chief");
+    const keys = Object.keys(sections(runtime));
+    expect(keys.indexOf("team")).toBeGreaterThan(keys.indexOf("runtime"));
+
+    runtime.setTeam({ ...chief, bot: { ...chief.bot, instructions: "Answer in French." } });
+    expect(sections(runtime).team).toContain("Answer in French.");
+    expect(sections(runtime).team).not.toContain("Keep bots focused.");
+  });
+
+  it("drops the team section and tools when the session stops being a bot", () => {
+    const runtime = createRuntime(chief);
+    runtime.setTeam(undefined);
+    expect(sections(runtime).team).toBeFalsy();
+    expect(toolNames(runtime)).not.toContain("create_bot");
+    expect(toolNames(runtime)).toContain("TaskList");
+  });
+
+  it("sends tool calls to the host with the session, not a caller argument", async () => {
+    const call = vi.fn().mockResolvedValue({ bots: [] });
+    const runtime = createRuntime(chief, call);
+    const listBots = view(runtime).activeTools().find((tool) => tool.name === "list_bots")!;
+    await listBots.execute("call-1", {});
+    expect(call).toHaveBeenCalledWith("team.tools.execute", {
+      sessionId: "session-1",
+      turnId: undefined,
+      toolName: "list_bots",
+      args: {},
+    });
+
+    call.mockRejectedValueOnce(new Error("TEAM_FORBIDDEN: Only a Main Bot can create bots. Ask Chief."));
+    const create = view(runtime).activeTools().find((tool) => tool.name === "create_bot")!;
+    await expect(create.execute("call-2", { name: "A", role: "B" })).rejects.toThrow("Ask Chief");
+  });
+});

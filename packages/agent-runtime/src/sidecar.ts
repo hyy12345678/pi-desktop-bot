@@ -26,7 +26,7 @@ import { getSidecarHealth } from "./sidecar-health.js";
 import { SubagentScheduler } from "./subagent-scheduler.js";
 import { dispatchSubagentSchedulerRpc } from "./sidecar-subagent-rpc.js";
 import type { PluginSkillDef } from "./plugin-skills-prompt.js";
-import type { ProviderRetryRule, SessionMessageOrigin, TrustedExtensionSpec } from "@pi-desktop/shared";
+import type { ProviderRetryRule, SessionMessageOrigin, TeamContext, TrustedExtensionSpec } from "@pi-desktop/shared";
 import type { ProjectInstructions } from "./project-instructions.js";
 import type { CustomSystemPrompt } from "./custom-system-prompt.js";
 import { normalizeSupportedThinkingLevels, normalizeThinkingLevel } from "./sidecar-config.js";
@@ -157,6 +157,7 @@ type RuntimeParams = {
   pluginTools?: PluginToolDef[];
   pluginSkills?: PluginSkillDef[];
   expert?: RuntimeExpertConfig;
+  team?: TeamContext;
   planTaskActive?: boolean;
   baseMode?: "agent" | "ptc";
   trustedExtensions?: TrustedExtensionSpec[];
@@ -315,6 +316,7 @@ async function runtimeFor(
   }
   if (reusable) {
     reusable.setPluginSkills(pluginSkills);
+    reusable.setTeam(params.team);
     reusable.setCompactionSettings(params.compactionSettings);
     reusable.setInfiniteProviderRetry(params.infiniteProviderRetry === true);
     reusable.setProviderRetryRules(params.providerRetryRules);
@@ -370,6 +372,7 @@ async function runtimeFor(
     pluginTools,
     pluginSkills,
     expert: params.expert,
+    team: params.team,
     trustedExtensions,
     subagents,
     subagentProviders,

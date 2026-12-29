@@ -39,10 +39,13 @@ expected to conflict.
 | `crates/host-core/src/{plugin_sessions.rs,rpc/project_remove_rpc.rs}` | Plugins cannot delete bot conversations; removing a project keeps them | History protection | P1 |
 | `packages/shared/src/types/sessions.ts`, `packages/shared/src/types.ts` | Optional `team` field; export line | Same | P1 |
 
+| `packages/agent-runtime/src/runtime.ts` | `team` option and `setTeam`, team section, team tools in the catalog and core set; no `Task` tools or `EnterPlanMode` for a bot | Identity and tools | P1 |
+| `packages/agent-runtime/src/{sidecar,system-transcript}.ts` | Pass `team` through; `team` in the section order | Same | P1 |
+| `packages/host-runtime/src/agent-sidecar.ts` | `team.tools.execute` in the host proxy allowlist | Tools reach host-core | P1 |
+| `apps/desktop/electron/main/runtime/session-launch.ts` | Add `teamContext`, drop delegates for a bot | Launch wiring | P1 |
+| `package.json`, `.github/workflows/ci.yml` | `test:e2e:team-p1` script and CI step | Gate the team end to end | P1 |
+
 Planned edits (registration lines only), filled in when each phase lands:
-`packages/agent-runtime/src/runtime.ts`,
-`packages/host-runtime/src/agent-sidecar.ts`,
-`apps/desktop/electron/main/runtime/session-launch.ts`,
 `apps/desktop/electron/main/index.ts`, `apps/desktop/electron/main/ipc/register.ts`,
 `packages/shared/src/protocol.ts`, `apps/desktop/src/stores/app-state.ts`,
 `apps/desktop/src/features/app/AppShell.tsx`,
@@ -68,9 +71,10 @@ Planned edits (registration lines only), filled in when each phase lands:
   `scripts/e2e-pi-bot*.mjs` (prototype)
 - `crates/host-core/src/team/`, `crates/host-core/src/rpc/team_rpc.rs`,
   `packages/shared/src/types/team.ts`
-- Planned: `packages/agent-runtime/src/team/`,
-  `apps/desktop/electron/main/team/`,
-  `apps/desktop/src/features/team/`, `scripts/e2e-team-*.mjs`
+- `packages/agent-runtime/src/team/`, `apps/desktop/electron/main/team/`,
+  `apps/desktop/test/team-*.test.mjs`, `scripts/e2e-team-*.mjs`
+- Planned:
+  `apps/desktop/src/features/team/`
 
 ## Upstream sync routine (D3)
 

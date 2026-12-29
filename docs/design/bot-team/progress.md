@@ -1,0 +1,102 @@
+# Development progress
+
+The running record of what has landed, what is next, and what is still open.
+Every pull request that changes the bot team updates this file
+([fork-workflow.md](fork-workflow.md) §8). The plan itself is in
+[05-roadmap.md](05-roadmap.md).
+
+Last updated: 2026-12-29.
+
+## Where things stand
+
+The team works headlessly: host-core stores bots, the agent runtime gives a
+bot its identity and team tools, and Electron main wires both into a session
+launch. **Nothing in the app opens the team yet**, so users see no change
+until the UI slice (P1c) lands.
+
+Next: P1c, the sidebar Team section and bot conversation.
+
+## Phases
+
+| Phase | Theme | State |
+| --- | --- | --- |
+| P0 | Foundations and decisions | Done |
+| P1 | Global team, bots, Chief, direct chat | In progress (2 of 4 slices) |
+| P2–P8 | See the roadmap | Not started |
+
+### P1 slices
+
+| Slice | Content | State |
+| --- | --- | --- |
+| P1a | host-core `team/` domain, `team.*` RPC, `SessionSummary.team` | Done, #6 |
+| P1b | Team tools, `team` system section, launch wiring, `e2e-team-p1` | Done, #7 |
+| P1c | Sidebar Team section, bot header, details panel, Team settings, onboarding, i18n | Next |
+| P1d | Import from the plugin prototype; retire the plugin | Not started |
+
+## P1 acceptance ([05-roadmap.md](05-roadmap.md) §P1)
+
+| # | Criterion | State | Evidence |
+| --- | --- | --- | --- |
+| 1 | Opening the team shows Chief; Chief creates a reviewer bot with no settings detour | Headless only | `e2e-team-p1`; needs P1c |
+| 2 | The user chats with the new bot; it answers in its role | Headless only | `e2e-team-p1` (fixture model); needs P1c and a live check |
+| 3 | Identity and rules survive 10 compactions | Met | `e2e-team-p1` |
+| 4 | An ordinary bot calling `create_bot` gets `TEAM_FORBIDDEN` naming Chief | Met | `team::tests`, `e2e-team-p1` |
+| 5 | `update_bot` with rights fields is rejected | Met | `team::tests`, `e2e-team-p1` |
+| 6 | Profile edits apply next turn; a folder change starts a new part | Met in host and runtime | `team::tests`, `e2e-team-p1` |
+| 7 | Team sessions never appear in Recent or Projects | Open | P1c |
+| 8 | Plugin store import binds existing bot sessions | Open | P1d |
+| 9 | No "tool not found" for team tools | Met | `e2e-team-p1` |
+
+## Log
+
+| Date | PR | Change |
+| --- | --- | --- |
+| 2026-12-28 | #1 | Plugin prototype v0.5.0, design documents, decisions D1–D8 |
+| 2026-12-29 | #2 | `scripts/fork-worktree.mjs` and the fork workflow |
+| 2026-12-29 | #3 | Upstream sync to `3ff7c56b0` |
+| 2026-12-29 | #4 | App identity: PI Bot, `~/.pi-bot` (D1) |
+| 2026-12-29 | #5 | Upstream sync to `e24af6967` |
+| 2026-12-29 | #6 | P1a: host-core team domain |
+| 2026-12-29 | #7 | P1b: runtime tools and identity, launch wiring, end-to-end test |
+
+## Decisions taken during implementation
+
+| Date | Decision | Why |
+| --- | --- | --- |
+| 2026-12-29 | The team versions its own tables in `team_meta` | `user_version` is upstream's sequence; a fork number would collide on the next sync |
+| 2026-12-29 | Only a Main Bot or the user changes a working folder; only opened projects are allowed | The folder decides what a bot can read without asking |
+| 2026-12-29 | No `ask_user` tool; bots use the existing `asktool` | It already shows a choice card and is always declared |
+| 2026-12-29 | `stop_bot` moves to P2 | Before delegation, bots only run when the user talks to them, and the user has a Stop button |
+| 2026-12-29 | Bot conversations get no `Task` tools and no `EnterPlanMode` | D4, and team sessions run in Agent mode |
+
+## Open questions
+
+- **A bot can rewrite its own standing instructions** (03 §2.1 allows it).
+  Text injected through a web page or file could therefore persist into its
+  system prompt. Tool approval still applies to what the bot then does.
+  Option: ask the user to approve instruction changes. Decide before the UI
+  makes bots usable.
+
+## Known gaps
+
+- Changing model or permission preset in the composer of a bot conversation
+  is not written back to the profile (P1c).
+- The composer can still switch a bot conversation to Plan or Goal (P1c).
+- The plugin prototype's tools are still offered beside the team tools until
+  the plugin is retired (P1d).
+- After a profile edit the old text stays in the transcript's first system
+  message until the next compaction; the update is appended and labelled.
+- Surfaces that still use the upstream name: [fork-delta.md](fork-delta.md).
+
+## How to verify
+
+```bash
+cargo test -p host-core --locked team::
+pnpm build:js
+pnpm --filter @pi-desktop/agent-runtime exec vitest run src/team
+node --test apps/desktop/test/team-session-launch.test.mjs
+cargo build -p host-core --locked && pnpm test:e2e:team-p1
+```
+
+Local-only test failures on the macOS development machine are listed in
+[fork-workflow.md](fork-workflow.md) §7.

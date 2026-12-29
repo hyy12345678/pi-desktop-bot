@@ -11,6 +11,7 @@ import {
 
 import { SKILL_SECTION_PREFIX } from "./plugin-skills-prompt.js";
 import { INSTRUCTION_PREFIX } from "./extensions/session-instructions.js";
+import { TEAM_SECTION } from "./team/team-prompt.js";
 
 export function usesTranscriptSystemMessages(state: object): boolean {
   let current: object | null = state;
@@ -47,7 +48,7 @@ function currentSystemMessage(messages: readonly AgentMessage[]): SystemMessage 
 export const CONTEXT_BUDGET_SECTION = "context_budget";
 
 function desktopSectionNames(sections: Record<string, unknown>, instructions = true): string[] {
-  return ["runtime", TOOL_ACTIVATION_SECTION, "skills", ...Object.keys(sections)
+  return ["runtime", TEAM_SECTION, TOOL_ACTIVATION_SECTION, "skills", ...Object.keys(sections)
     .filter((name) => name.startsWith(SKILL_SECTION_PREFIX))
     .sort((a, b) => a.localeCompare(b)), "context",
     ...(instructions ? Object.keys(sections).filter(name => name.startsWith(INSTRUCTION_PREFIX)).sort() : [])];

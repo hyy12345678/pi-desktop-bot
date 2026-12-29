@@ -334,12 +334,14 @@ a message that tells the model what to do next.
 | `list_bots` | P1 | any | Roster with role, Main flag, model, status; private bots by name only |
 | `create_bot` | P1 | Main | name, role, instructions?, model?, thinking?, folder?, section? (a retry fails with `TEAM_NAME_TAKEN`) |
 | `update_bot` | P1 | self / Main | Profile fields except preset, Main, private |
-| `stop_bot` | P1 | own / Main | Stop the bot's current turn; queued input stays |
-| `ask_user` | P1 | any | Choice card in the conversation; ends the turn |
+| `stop_bot` | P2 | own / Main | Stop the bot's current turn; queued input stays |
 | `delegate_work`, `ask_back`, `answer_work`, `cancel_work`, `note_bot`, `list_work` | P2 | §4 | Bot-to-bot work |
 | `create_group`, `update_group`, `delete_group`, `post_to_group`, `read_group_chat` | P3 | §5 | Groups |
 | `bot_remember`, `bot_forget`, `bot_recall`, `read_own_chat` | P4 | §6 | Memory and history |
 | `group_task`, `group_todo`, `group_goal` | P5 | §5.6–5.8 | Boards and goals |
+
+Questions to the user use the existing `asktool`; the team adds no tool
+for them.
 
 Error codes: `TEAM_FORBIDDEN`, `TEAM_NOT_FOUND`, `TEAM_NAME_TAKEN`,
 `TEAM_LIMIT`, `TEAM_MODEL_UNAVAILABLE`, `TEAM_BUSY`, `TEAM_WORK_CYCLE`,

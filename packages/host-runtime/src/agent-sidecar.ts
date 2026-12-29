@@ -51,6 +51,8 @@ const HOST_PROXY_ALLOWED = new Set([
   "tools.abort",
   "tools.skipPending",
   "tools.list",
+  // host-core resolves the calling bot from the session and checks its rights.
+  "team.tools.execute",
   "session.get",
   "session.restoreContext",
   "contextStrategy.read",

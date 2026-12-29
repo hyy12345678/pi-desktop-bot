@@ -12,13 +12,13 @@ are carried into these documents and cited where they decide something.
 
 ## Status
 
-- Design: draft for review (2026-12-28).
+- Design: in use; each phase updates it where the code differs.
 - Delivery form: **built into this fork's core** (option B, decided by the
-  product owner). The architecture decision is recorded as a proposal in
-  [ADR bot-team-core](../../adr/bot-team-core.md).
+  product owner). The architecture decision is recorded in
+  [ADR bot-team-core](../../adr/bot-team-core.md) (Accepted).
 - Decisions D1–D8: taken (2026-12-28, [05-roadmap.md](05-roadmap.md)).
-- Implementation: P0 in progress. The plugin prototype stays on this branch
-  until phase 1 replaces it (see [05-roadmap.md](05-roadmap.md) §P0).
+- Implementation: **[progress.md](progress.md)** records what has landed,
+  what is next, and what is open. Start there.
 
 ## Documents
 
@@ -28,6 +28,7 @@ are carried into these documents and cited where they decide something.
 | [02-architecture.md](02-architecture.md) | Layer ownership, new domains, data model, how a bot maps onto sessions, identity in the system prompt, core team tools, coordination, group chat model, IPC/RPC surfaces, upstream-sync strategy |
 | [03-features.md](03-features.md) | Detailed behaviour per feature area: bots and parts, roles and rights, bot-to-bot work, group chats, memory, scheduling, private bots, UI surfaces, the full team tool contract |
 | [04-security.md](04-security.md) | Threat model, trust boundaries, approvals, private bots, prompt-injection rules |
+| [progress.md](progress.md) | Current state, P1 acceptance, log of merged changes, decisions made while building, open questions |
 | [05-roadmap.md](05-roadmap.md) | Phases P0–P8 with scope, acceptance criteria, tests, risks, migration from the plugin, and the decisions taken |
 | [fork-delta.md](fork-delta.md) | Every upstream file the fork edits, fork-owned paths, and the upstream sync routine |
 | [fork-workflow.md](fork-workflow.md) | How `AGENTS.md` §5 applies in this fork: the worktree script, link and install modes, hard rules, the docs-only exception, Windows |
