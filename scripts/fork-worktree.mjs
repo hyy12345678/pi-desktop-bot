@@ -244,6 +244,14 @@ function buildWorkspacePackages(primary, worktree) {
   }
 }
 
+/** A fresh install leaves Electron's platform binary to be fetched on first use; desktop tests need it. */
+function fetchElectronBinary(worktree) {
+  const installer = join(worktree, "apps", "desktop", "node_modules", "electron", "install.js");
+  if (!existsSync(installer)) return;
+  const run = spawnSync(process.execPath, [installer], { cwd: dirname(installer), stdio: "inherit" });
+  if (run.status !== 0) console.log("  warning: the Electron binary was not downloaded; desktop tests will fail until it is");
+}
+
 function lockfilesMatch(primary, worktree) {
   const read = (root) => {
     try {
@@ -296,6 +304,7 @@ function create(primary, branch, flags) {
       cwd: worktree, stdio: "inherit", shell: process.platform === "win32",
     });
     if (run.status !== 0) throw new Error("pnpm install failed in the worktree");
+    fetchElectronBinary(worktree);
     if (!flags["no-build"]) {
       const build = spawnSync("pnpm", ["-r", "--filter", "./packages/*", "--if-present", "build"], {
         cwd: worktree, stdio: "inherit", shell: process.platform === "win32",
