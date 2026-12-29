@@ -220,7 +220,17 @@ export async function startPiHost(config: PiHostConfig, options: { log?: HostLog
   });
 
   // Claim the owner-only channel before spawning the sole SQLite writer.
-  const admin = process.platform === "win32" ? undefined : await startAdminSocket({ dataDir: config.dataDir, getHost, log });
+  let liveAddress: WsBinding["address"] | undefined;
+  const admin = process.platform === "win32" ? undefined : await startAdminSocket({
+    dataDir: config.dataDir, getHost, log,
+    async issuePairing() {
+      if (!liveAddress || state.stopping || !getHost()) throw new Error("Host is unavailable");
+      return {
+        ready: { hostId, host: liveAddress.host, port: liveAddress.port, version: APP_VERSION, pairingProtocol: 1 },
+        pairing: await authenticator.issuePairingToken(config.pairingLifetimeMs),
+      };
+    },
+  });
   try {
     await startHost();
     await startSidecar();
@@ -272,10 +282,11 @@ export async function startPiHost(config: PiHostConfig, options: { log?: HostLog
     }),
     ...(terminal ? { terminal } : {}),
   };
-  const server = new RacpServer({ agentHost, operations, authenticator, hostId, serverVersion: APP_VERSION, log });
+  const server = new RacpServer({ agentHost, operations, authenticator, hostId, kind: "pi-host", serverVersion: APP_VERSION, log });
   let binding: WsBinding;
   try {
     binding = await bindRacpWebSocket({ server: server, authenticator, host: config.host, port: config.port, log });
+    liveAddress = binding.address;
   } catch (error) {
     state.stopping = true;
     await admin?.close();

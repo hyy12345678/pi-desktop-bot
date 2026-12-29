@@ -2,7 +2,7 @@ import type { AskToolResolution } from "@pi-desktop/shared";
 import { RacpError, AgentHost, type ApprovalPort, type Principal, type RuntimePort, type SessionPort, type SessionSummary, type TurnStartRequest } from "@pi-desktop/agent-host";
 
 import { DeviceTokenAuthenticator, MemoryCredentialStore, hashToken, newDeviceToken, type ConnectionAuth } from "./auth.js";
-import { RacpClient, type ClientTransport, type ClientTransportFactory } from "./client.js";
+import { RacpClient, type ClientTransport, type ClientTransportFactory } from "@pi-desktop/racp-client";
 import type { RacpHostOperations } from "./host-operations.js";
 import { RacpServer, type ServerConnectionTransport } from "./server.js";
 
@@ -234,6 +234,7 @@ export async function harness(options: { limits?: Partial<import("@pi-desktop/sh
     operations,
     authenticator,
     hostId: "host_test",
+    kind: "pi-host",
     serverVersion: "0.15.0",
     limits: options.limits,
     log: () => undefined,

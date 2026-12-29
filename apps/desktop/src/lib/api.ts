@@ -123,6 +123,7 @@ import type {
   BuiltinSkillRecord,
   UserSkillInput,
   UserSkillRecord,
+  SubagentPrivateSkill,
   UserSubagentInput,
   UserSubagentRecord,
   SubagentDefinition,
@@ -185,6 +186,8 @@ import {
   normalizeMode,
   normalizeNetworkProxy,
   normalizeNetworkPolicy,
+  isValidProviderRetryRules,
+  normalizeProviderRetryRules,
   normalizeSidebarModulePreferences,
   DEFAULT_FONT_SCALE,
   TYPOGRAPHY_AXES_VERSION,
@@ -496,8 +499,8 @@ export function normalizeSettings(settings: AppSettings): AppSettings {
     sessionAutoArchiveDays: resolveSessionAutoArchiveDays(settings.sessionAutoArchiveDays),
     // The default mode stays a builtin; user modes are chosen per session.
     defaultMode: normalizeBuiltinMode((settings as { defaultMode?: unknown }).defaultMode),
-    infiniteProviderRetry:
-      (settings as { infiniteProviderRetry?: unknown }).infiniteProviderRetry === true,
+    providerRetryRules: normalizeProviderRetryRules(settings.providerRetryRules),
+    infiniteProviderRetry: settings.infiniteProviderRetry === true,
     jevEnabled: (settings as { jevEnabled?: unknown }).jevEnabled === true,
     codemodeEnabled: (settings as { codemodeEnabled?: unknown }).codemodeEnabled === true,
     defaultCommandShell: isCommandShellId(
@@ -588,7 +591,6 @@ export function validateSettingsWrite(settings: AppSettings): AppSettings {
     codeFontFamily?: unknown;
     replyFontFamily?: unknown;
     chatContentMaxWidth?: unknown;
-    infiniteProviderRetry?: unknown;
     jevEnabled?: unknown;
     codemodeEnabled?: unknown;
     sidebarRunningIndicators?: unknown;
@@ -671,12 +673,10 @@ export function validateSettingsWrite(settings: AppSettings): AppSettings {
     }
   }
   if (
-    Object.prototype.hasOwnProperty.call(value, "infiniteProviderRetry") &&
-    typeof value.infiniteProviderRetry !== "boolean"
+    Object.prototype.hasOwnProperty.call(value, "providerRetryRules") &&
+    !isValidProviderRetryRules(value.providerRetryRules)
   ) {
-    throw Object.assign(new Error("infiniteProviderRetry is invalid"), {
-      errorCode: "INVALID_PARAMS",
-    });
+    throw Object.assign(new Error("providerRetryRules is invalid"), { errorCode: "INVALID_PARAMS" });
   }
   if (
     Object.prototype.hasOwnProperty.call(value, "jevEnabled") &&
@@ -720,6 +720,7 @@ export function validateSettingsWrite(settings: AppSettings): AppSettings {
     }
   }
   for (const key of [
+    "infiniteProviderRetry",
     "sessionContextDefaultOpen",
     "sidebarRunningIndicators",
     "sidebarRunningBadge",
@@ -882,7 +883,7 @@ export const api = {
     bootId?: string;
   }) => invoke<{ ok: boolean }>(IPC.invoke.pluginSessionActive, input),
   listSessions: () =>
-    invoke<{ sessions: SessionSummary[]; runningSessionIds?: string[] }>(IPC.invoke.sessionList).then((result) => ({
+    invoke<{ sessions: SessionSummary[]; runningSessionIds?: string[]; requestTurnIds?: Record<string, string[]> }>(IPC.invoke.sessionList).then((result) => ({
       ...result,
       sessions: result.sessions.map(normalizeSession),
     })),
@@ -1122,10 +1123,9 @@ export const api = {
   createProvider: (input: ProviderCreateInput) =>
     invoke<{ provider: ProviderPublic }>(IPC.invoke.providersCreate, input),
   updateProvider: (input: ProviderUpdateInput) =>
-    invoke<{ provider: ProviderPublic | null }>(
-      IPC.invoke.providersUpdate,
-      input,
-    ),
+    invoke<{ provider: ProviderPublic | null }>(IPC.invoke.providersUpdate, input),
+  setModelContextPercent: (input: { providerId: string; modelId: string; percent: number }) =>
+    invoke<{ provider: ProviderPublic }>(IPC.invoke.providersSetModelContextPercent, input),
   deleteProvider: (id: string) => invoke(IPC.invoke.providersDelete, id),
   /**
    * Set or clear one provider's API key. The only write a plugin-declared row
@@ -1365,7 +1365,7 @@ export const api = {
       IPC.invoke.sessionRetractPendingPrompt, input,
     ),
   steer: (req: AgentSteerRequest) =>
-    invoke<AgentPromptResponse>(IPC.invoke.agentSteer, req),
+    invoke<AgentPromptResponse & { messageId?: string }>(IPC.invoke.agentSteer, req),
   prompt: (req: AgentPromptRequest) =>
     invoke<AgentPromptResponse>(IPC.invoke.agentPrompt, req),
   speechStatus: () => invoke<SpeechStatus>(IPC.invoke.speechGetStatus),
@@ -1491,7 +1491,7 @@ export const api = {
     invoke<{ plugin?: PluginSummary }>(IPC.invoke.pluginSetScope, { id, scope }),
 
   // --- MCP servers the user owns -------------------------------------------
-  listMcpServers: (query?: AgentCapabilityQuery) =>
+  listMcpServers: (query?: AgentCapabilityQuery & { catalogOnly?: boolean }) =>
     invoke<{ servers: McpServerRecord[]; statuses: McpServerStatus[] }>(
       IPC.invoke.mcpList,
       query,
@@ -1665,6 +1665,8 @@ export const api = {
       diagnostics: string[];
       projectPath: string | null;
     }>(IPC.invoke.subagentCatalog, query),
+  previewSubagentSkill: (sourceKind: "file" | "dir") =>
+    invoke<{ canceled: true } | { skill: SubagentPrivateSkill }>(IPC.invoke.subagentSkillPreview, { sourceKind }),
   createUserSubagent: (subagent: UserSubagentInput) =>
     invoke<{ subagent: UserSubagentRecord }>(IPC.invoke.subagentCreate, subagent),
   updateUserSubagent: (id: string, subagent: Omit<UserSubagentInput, "id">) =>
@@ -1907,7 +1909,7 @@ export const api = {
    * The merged `/` source. `mode` asks for that mode's private skills too, so a
    * mode switch in the composer shows the skills the new mode actually offers.
    */
-  composerCommands: (query?: { mode?: string; sessionId?: string }) =>
+  composerCommands: (query?: { mode?: string; sessionId?: string; skillsOnly?: boolean }) =>
     invoke<{ commands: ComposerCommand[] }>(
       IPC.invoke.composerCommands,
       query,

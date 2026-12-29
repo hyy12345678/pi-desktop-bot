@@ -6,13 +6,14 @@ import {
   RACP_DEFAULT_POLICY,
   RACP_EVENT_NOTIFICATION,
   RACP_INITIALIZED_NOTIFICATION,
-  RACP_OPERATIONS,
   RACP_PROTOCOL_VERSION,
   RACP_SUBSCRIPTION_CLOSED_NOTIFICATION,
   RacpInitializeParamsSchema,
   protocolVersionsCompatible,
   rolesAllowOperation,
+  isRacpOperation,
   type RacpEventEnvelope,
+  type RacpHostKind,
   type RacpInitializeResult,
   type RacpLimits,
   type RacpOperation,
@@ -33,8 +34,8 @@ import {
   type JsonRpcErrorObject,
   type JsonRpcId,
   type JsonRpcMessage,
-} from "./jsonrpc.js";
-import { createOperations, type OperationContext, type OperationHandler } from "./operations.js";
+} from "@pi-desktop/shared/racp-jsonrpc";
+import { availableOperations, runOperation, type OperationContext } from "./operations.js";
 
 /** One accepted transport connection, as the server drives it. */
 export interface ServerConnectionTransport {
@@ -50,6 +51,8 @@ export type RacpServerOptions = {
   authenticator: DeviceTokenAuthenticator;
   /** Stable Host identity (D448). */
   hostId: string;
+  /** What this Host is, for display (spec §3.1). */
+  kind: RacpHostKind;
   serverName?: string;
   serverVersion: string;
   limits?: Partial<RacpLimits>;
@@ -157,8 +160,11 @@ export class RacpServer {
   readonly policy: RacpPolicy;
   readonly capabilities: RacpServerCapabilities;
   private readonly connections = new Map<string, RacpConnection>();
-  private readonly handlers: Map<RacpOperation, OperationHandler>;
+  /** Operations this Host performs, advertised on initialization. */
+  readonly operations: ReadonlySet<RacpOperation>;
   private readonly now: () => number;
+  /** Devices revoked while this server runs; device ids are never reused. */
+  private readonly revokedDevices = new Set<string>();
   private closed = false;
 
   constructor(private readonly options: RacpServerOptions) {
@@ -184,7 +190,7 @@ export class RacpServer {
       notifications: false,
       bindings: ["RACP-WS"],
     };
-    this.handlers = createOperations();
+    this.operations = new Set(availableOperations(options.operations));
   }
 
   get log(): RacpServerOptions["log"] {
@@ -203,6 +209,11 @@ export class RacpServer {
   accept(auth: ConnectionAuth, transport: ServerConnectionTransport): RacpConnection | null {
     if (this.closed) {
       transport.close(1001, "server closing");
+      return null;
+    }
+    // Revocation can land between the upgrade's credential check and here.
+    if (this.revokedDevices.has(auth.principal.subject)) {
+      transport.close(1008, "TOKEN_REVOKED");
       return null;
     }
     if (this.connections.size >= this.limits.maxConnectedClients) {
@@ -242,6 +253,30 @@ export class RacpServer {
     return connection;
   }
 
+  /**
+   * Revoke a device and end its live access: its other connections close at
+   * once, the requesting connection closes after its response is sent, and its
+   * queued turns are canceled. A running turn is untouched (security §11).
+   */
+  private async revokeDevice(requester: RacpConnection, deviceId: string): Promise<boolean> {
+    const revoke = this.options.operations.revokeDevice;
+    if (!revoke) throw new RacpError("CAPABILITY_UNAVAILABLE", "device revocation is not offered by this Host");
+    const revoked = await revoke(deviceId);
+    // A repeat call for a device revoked here retries an incomplete cleanup.
+    if (!revoked && !this.revokedDevices.has(deviceId)) return false;
+    this.revokedDevices.add(deviceId);
+    for (const connection of [...this.connections.values()]) {
+      if (connection !== requester && connection.principal.subject === deviceId) this.dropRevoked(connection);
+    }
+    await this.options.agentHost.revokePrincipal(deviceId);
+    return revoked;
+  }
+
+  private dropRevoked(connection: RacpConnection): void {
+    connection.close(1008, "TOKEN_REVOKED");
+    this.release(connection);
+  }
+
   /** Stop accepting and close every connection; running turns are untouched. */
   close(): void {
     this.closed = true;
@@ -273,6 +308,8 @@ export class RacpServer {
   }
 
   private async handleFrame(connection: RacpConnection, frame: string): Promise<void> {
+    // A closing socket still delivers frames the peer sent before it noticed.
+    if (connection.isClosed || this.revokedDevices.has(connection.principal.subject)) return;
     const message = parseFrame(frame);
     if (!message) {
       connection.send({
@@ -300,6 +337,7 @@ export class RacpServer {
       }
       connection.send({ jsonrpc: "2.0", id: message.id, error: errorObjectFrom(error, traceId) });
     }
+    if (this.revokedDevices.has(connection.principal.subject)) this.dropRevoked(connection);
   }
 
   private async dispatch(connection: RacpConnection, method: string, params: unknown, traceId: string): Promise<unknown> {
@@ -310,12 +348,14 @@ export class RacpServer {
     if (!connection.initialized) {
       throw new RacpError("PROTOCOL_MISMATCH", "connection/initialize must complete first");
     }
-    if (!(method in RACP_OPERATIONS)) throw new RacpError("METHOD_NOT_FOUND", `unknown operation ${method}`);
-    const operation = method as RacpOperation;
-    const handler = this.handlers.get(operation);
-    if (!handler) throw new RacpError("METHOD_NOT_FOUND", `unknown operation ${method}`);
+    // `host/list` exists only behind a Gateway.
+    if (!isRacpOperation(method) || method === "host/list") throw new RacpError("METHOD_NOT_FOUND", `unknown operation ${method}`);
+    const operation = method;
     if (!rolesAllowOperation(connection.principal.roles, operation)) {
       throw new RacpError("FORBIDDEN", `principal lacks the role for ${operation}`);
+    }
+    if (!this.operations.has(operation)) {
+      throw new RacpError("CAPABILITY_UNAVAILABLE", `${operation} is not offered by this Host`);
     }
     const context: OperationContext = {
       connection,
@@ -327,6 +367,7 @@ export class RacpServer {
       capabilities: this.capabilities,
       traceId,
       now: this.now,
+      revokeDevice: (deviceId) => this.revokeDevice(connection, deviceId),
       deliverEvent: (envelope) => this.deliverEvent(connection, envelope),
       closeSubscription: (subscriptionId, error, lastSafeCursor) => {
         connection.subscriptions.delete(subscriptionId);
@@ -338,7 +379,7 @@ export class RacpServer {
       },
       log: this.options.log,
     };
-    return handler(context, (params ?? {}) as Record<string, unknown>);
+    return runOperation(operation, context, params ?? {});
   }
 
   private deliverEvent(connection: RacpConnection, envelope: RacpEventEnvelope): void {
@@ -359,7 +400,13 @@ export class RacpServer {
     connection.initialized = true;
     return {
       protocolVersion: RACP_PROTOCOL_VERSION,
-      server: { name: this.options.serverName ?? "pi-host", version: this.options.serverVersion, hostId: this.options.hostId },
+      server: {
+        name: this.options.serverName ?? "pi-host",
+        version: this.options.serverVersion,
+        hostId: this.options.hostId,
+        kind: this.options.kind,
+      },
+      operations: [...this.operations],
       connectionId: connection.id,
       principal: { subject: connection.principal.subject, roles: [...connection.principal.roles] },
       capabilities: this.capabilities,

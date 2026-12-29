@@ -97,6 +97,20 @@ If a junction cannot be removed with `unlink`, the script falls back to
 
 ## 6. Upstream sync
 
-An upstream merge usually changes `pnpm-lock.yaml`, so `create` picks
-`install` mode. Follow [fork-delta.md](fork-delta.md) §Upstream sync
+An upstream merge usually changes `pnpm-lock.yaml`, but `create` compares
+lockfiles **before** the merge and would pick `link`. Pass `--mode install`
+for a sync branch, then follow [fork-delta.md](fork-delta.md) §Upstream sync
 routine inside that worktree.
+
+## 7. Known local-only test failures (macOS)
+
+Recorded on 2026-12-29, identical before and after the upstream merge, on a
+checkout under `/Volumes` with the tests run from an agent sandbox. Judge
+these by the Linux CI result, and compare the failing names against a run on
+the unmerged `main`.
+
+- `apps/pi-host` packaging test: `/var` and `/private/var` spellings differ.
+  Passes with `TMPDIR` set to its real path.
+- `apps/desktop`: 20 failing or cancelled tests in 11 files (Electron
+  `sandbox_extension_issue_file_to_process`, plugin websocket and provider
+  network tests).

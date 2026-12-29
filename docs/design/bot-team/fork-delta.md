@@ -10,7 +10,8 @@ expected to conflict.
 
 - Upstream: `https://github.com/vastsa/PI-Desktop` (remote `upstream`)
 - Fork: `https://github.com/hyy12345678/pi-desktop-bot` (remote `origin`)
-- Last upstream merge: `c727cbef3` (fork point, 2026-12-23)
+- Fork point: `c727cbef3` (2026-12-23)
+- Last upstream merge: `3ff7c56b0` (2026-12-29)
 
 ## Edited upstream files
 
@@ -26,7 +27,7 @@ expected to conflict.
 | `docs/spec/07-plugins/03-plugin-api.md` | `delivery?` in `SendInput` | Same | prototype |
 
 Planned edits (registration lines only), filled in when each phase lands:
-`crates/host-core/src/db.rs`, `db/repositories.rs`, `rpc/mod.rs`,
+`crates/host-core/src/db/repositories.rs` (one `team::migrations::ensure` call), `rpc/mod.rs`,
 `sessions.rs` (`SessionSummary.team`), `packages/agent-runtime/src/runtime.ts`,
 `packages/host-runtime/src/agent-sidecar.ts`,
 `apps/desktop/electron/main/runtime/session-launch.ts`,
@@ -45,7 +46,7 @@ constants and packaging config.
 - `examples/plugins/pi-bot/`, `apps/desktop/test/plugin-pi-bot.test.mjs`,
   `scripts/e2e-pi-bot*.mjs` (prototype)
 - Planned: `crates/host-core/src/team/`, `crates/host-core/src/rpc/team_rpc.rs`,
-  `crates/host-core/src/db/team_migration.rs`, `packages/agent-runtime/src/team/`,
+  `packages/agent-runtime/src/team/`,
   `packages/shared/src/team.ts`, `apps/desktop/electron/main/team/`,
   `apps/desktop/src/features/team/`, `scripts/e2e-team-*.mjs`
 
@@ -54,7 +55,8 @@ constants and packaging config.
 Every two weeks and before each phase branch:
 
 ```bash
-node scripts/fork-worktree.mjs create chore/sync-upstream-<date>   # picks install mode
+# --mode install is required: at creation the branch still has the old lockfile
+node scripts/fork-worktree.mjs create chore/sync-upstream-<date> --mode install --no-build
 cd ../pi-desktop-bot-worktrees/chore-sync-upstream-<date>
 git fetch upstream
 git merge upstream/main          # resolve only files listed above

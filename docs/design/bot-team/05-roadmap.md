@@ -52,7 +52,7 @@ scopes exist.
 
 **Scope**
 
-- Host-core: `team/` domain, migration v46 (`team_bots`, `team_parts`,
+- Host-core: `team/` domain, team schema version 1 (`team_bots`, `team_parts`,
   `team_settings`, empty `team_groups`), rights module, `team.*` RPC for
   bots, conversations, context, tools, settings, import; `SessionSummary.team`;
   refusal of `session.delete` for part sessions.
@@ -97,7 +97,7 @@ merge conflicts in `session-launch.ts` and `runtime.ts` (one line each).
 
 ## P2 — Bot-to-bot work (L)
 
-**Scope**: `team_work` (migration v47); `delegate_work`, `ask_back`,
+**Scope**: `team_work` (team schema version 2); `delegate_work`, `ask_back`,
 `answer_work`, `cancel_work`, `note_bot`, `list_work`; delegation trees,
 cycle refusal, no-progress pause; work cards in both conversations; main
 `team-delivery.ts` on top of session collaboration.
@@ -122,7 +122,7 @@ ceilings (explicit tests); quota burn (caps in 04 §6).
 
 ## P3 — Group chats (XL)
 
-**Scope**: groups, members, ledger (migration v48); member parts; Main
+**Scope**: groups, members, ledger (team schema version 3); member parts; Main
 `group-runner.ts` (routing by reply mode and mentions, parallel invitations,
 barriers, progress, timeouts, Stop all); group tools; group page with
 ledger rendering, member strip, @-autocomplete; group settings.
@@ -150,7 +150,7 @@ member session count grows with groups × members (limits in 03 §8).
 
 ## P4 — Memory, parts, history search, scheduling (XL)
 
-**Scope**: `team_memory` + FTS (migration v49); memory tools, always-read
+**Scope**: `team_memory` + FTS (team schema version 4); memory tools, always-read
 section, deltas, auto-recall, review, daily tidy with undo; memory panel;
 parts rollover with the context steward and handoff notes; history search
 over all parts (`read_own_chat`); scheduled tasks with bot and group targets;
@@ -174,7 +174,7 @@ the prototype); FTS index size (bounded by retention settings).
 ## P5 — Group task board, todos, goals (L)
 
 **Scope**: `team_group_tasks`, `team_group_todos`, `team_goals`
-(migration v50); `group_task`, `group_todo`, `group_goal`; goal header;
+(team schema version 5); `group_task`, `group_todo`, `group_goal`; goal header;
 goal checks.
 
 **Acceptance**: a three-bot group completes a two-stage goal with evidence
