@@ -4,6 +4,10 @@ import type { PendingPermission } from "../lib/pending-permissions";
 import { useAppStore } from "../stores/app-store";
 import { buildToolPresentation } from "../lib/tool-presentation";
 import { ToolDetailBlocks } from "./ToolDetails";
+import {
+  InstructionChangeDetails,
+  instructionChangeRequest,
+} from "../features/team/instruction-approval";
 import { Button } from "./ui";
 
 export function PermissionCard({
@@ -56,6 +60,7 @@ export function PermissionCard({
     [permission.argsPreview, permission.toolName],
   );
   const risk = (permission.risk || "high") as "low" | "medium" | "high";
+  const instructionChange = instructionChangeRequest(permission);
 
   return (
     <section
@@ -82,27 +87,37 @@ export function PermissionCard({
         </div>
       ) : null}
       <div className="permission-card-prompt">
-        <Trans
-          i18nKey="permission.allowPrompt"
-          values={{ tool: permission.toolName }}
-          components={{ highlight: <span className="text-text-primary" /> }}
-        />
+        {instructionChange ? (
+          t("permission.teamInstructionsPrompt", { bot: instructionChange.bot })
+        ) : (
+          <Trans
+            i18nKey="permission.allowPrompt"
+            values={{ tool: permission.toolName }}
+            components={{ highlight: <span className="text-text-primary" /> }}
+          />
+        )}
       </div>
-      {permission.reason ? (
-        <div className="permission-card-reason">{permission.reason}</div>
-      ) : null}
-      {argBlocks.length > 0 ? (
-        <div className="permission-card-args">
-          <ToolDetailBlocks blocks={argBlocks} />
-        </div>
-      ) : null}
-      <div className="permission-card-meta">
-        <span title={workspace}>
-          {t("permission.workspace", {
-            workspace: workspace || t("permission.temporarySession"),
-          })}
-        </span>
-      </div>
+      {instructionChange ? (
+        <InstructionChangeDetails change={instructionChange} />
+      ) : (
+        <>
+          {permission.reason ? (
+            <div className="permission-card-reason">{permission.reason}</div>
+          ) : null}
+          {argBlocks.length > 0 ? (
+            <div className="permission-card-args">
+              <ToolDetailBlocks blocks={argBlocks} />
+            </div>
+          ) : null}
+          <div className="permission-card-meta">
+            <span title={workspace}>
+              {t("permission.workspace", {
+                workspace: workspace || t("permission.temporarySession"),
+              })}
+            </span>
+          </div>
+        </>
+      )}
       <div className="permission-card-actions">
         <Button
           variant="ghost"
@@ -111,13 +126,16 @@ export function PermissionCard({
         >
           {t("permission.deny")}
         </Button>
-        <Button
-          variant="secondary"
-          disabled={resolving}
-          onClick={() => void resolve("allow-session")}
-        >
-          {t("permission.allowSession")}
-        </Button>
+        {/* Each instruction change is approved on its own. */}
+        {instructionChange ? null : (
+          <Button
+            variant="secondary"
+            disabled={resolving}
+            onClick={() => void resolve("allow-session")}
+          >
+            {t("permission.allowSession")}
+          </Button>
+        )}
         <Button
           variant="primary"
           disabled={resolving}

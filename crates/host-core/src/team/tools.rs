@@ -7,7 +7,7 @@ use serde_json::{json, Value};
 
 use super::bots::{self, Bot, BotPatch, NewBot};
 use super::context::bot_of_session;
-use super::rights::Actor;
+use super::rights::{self, Actor};
 use super::{migrations, TeamError, TeamResult};
 use crate::db::Database;
 use crate::secrets::SecretStore;
@@ -51,6 +51,14 @@ struct UpdateArguments {
 
 fn arguments<T: DeserializeOwned>(args: Value) -> TeamResult<T> {
     serde_json::from_value(args).map_err(|error| TeamError::invalid(error.to_string()))
+}
+
+/// The bot a call acts on: the named one, else the caller.
+fn target(db: &Database, caller: &Bot, name: Option<&str>) -> TeamResult<Bot> {
+    match name.map(str::trim) {
+        Some(name) if !name.is_empty() => bots::get_by_name(db, name),
+        _ => Ok(caller.clone()),
+    }
 }
 
 fn describe(db: &Database, bot: &Bot, caller: &str) -> TeamResult<Value> {
@@ -117,10 +125,7 @@ pub fn execute(
         }
         "update_bot" => {
             let input: UpdateArguments = arguments(args)?;
-            let target = match input.bot.as_deref().map(str::trim) {
-                Some(name) if !name.is_empty() => bots::get_by_name(db, name)?,
-                _ => caller.clone(),
-            };
+            let target = target(db, &caller, input.bot.as_deref())?;
             // Its own turn is running, so "try again later" would loop forever.
             if input.folder.is_some() && target.id == caller.id && caller.is_main {
                 return Err(TeamError::new(
@@ -150,5 +155,72 @@ pub fn execute(
             })
         }
         other => Err(TeamError::not_found(format!("unknown team tool: {other}"))),
+    }
+}
+
+/// A change to a bot's standing instructions that the user has to approve.
+/// Text from a web page or a file could otherwise make itself permanent in a
+/// bot's system prompt.
+pub struct InstructionChange {
+    pub bot_id: String,
+    pub bot_name: String,
+    pub current: String,
+    pub proposed: String,
+}
+
+/// `Some` when this tool call would change an existing bot's instructions. A
+/// call that would be refused anyway fails here, so no card is shown for it.
+/// Creating a bot needs no approval: it has no instructions to replace.
+pub fn instruction_change(
+    db: &Database,
+    session_id: &str,
+    tool: &str,
+    args: &Value,
+) -> TeamResult<Option<InstructionChange>> {
+    if tool != "update_bot" {
+        return Ok(None);
+    }
+    migrations::require_available(db.conn())?;
+    let caller = bot_of_session(db, session_id)?
+        .ok_or_else(|| TeamError::forbidden("Team tools work only in a bot's conversation."))?;
+    let input: UpdateArguments = arguments(args.clone())?;
+    let Some(proposed) = input.instructions.as_deref() else {
+        return Ok(None);
+    };
+    let proposed = bots::instructions(proposed)?;
+    let target = target(db, &caller, input.bot.as_deref())?;
+    if proposed == target.instructions {
+        return Ok(None);
+    }
+    let patch = BotPatch {
+        instructions: Some(proposed.clone()),
+        folder: input.folder,
+        ..Default::default()
+    };
+    rights::may_update(
+        &Actor::Bot(Box::new(caller)),
+        &target,
+        &patch,
+        &bots::main_names(db)?,
+    )?;
+    Ok(Some(InstructionChange {
+        bot_id: target.id,
+        bot_name: target.name,
+        current: target.instructions,
+        proposed,
+    }))
+}
+
+/// The approval covers one bot and the text the user compared against. The call
+/// names its target, so a rename or a newer text means the bot has to ask again.
+pub fn ensure_unchanged(db: &Database, change: &InstructionChange) -> TeamResult<()> {
+    let bot = bots::get(db, &change.bot_id)?;
+    if bot.name == change.bot_name && bot.instructions == change.current {
+        Ok(())
+    } else {
+        Err(TeamError::new(
+            "TEAM_CONFLICT",
+            "The bot changed while the user was deciding. Check list_bots before retrying.",
+        ))
     }
 }

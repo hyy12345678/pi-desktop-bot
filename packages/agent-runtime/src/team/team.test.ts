@@ -114,6 +114,7 @@ describe("a bot's runtime", () => {
     await listBots.execute("call-1", {});
     expect(call).toHaveBeenCalledWith("team.tools.execute", {
       sessionId: "session-1",
+      toolCallId: "call-1",
       turnId: undefined,
       toolName: "list_bots",
       args: {},
@@ -122,5 +123,31 @@ describe("a bot's runtime", () => {
     call.mockRejectedValueOnce(new Error("TEAM_FORBIDDEN: Only a Main Bot can create bots. Ask Chief."));
     const create = view(runtime).activeTools().find((tool) => tool.name === "create_bot")!;
     await expect(create.execute("call-2", { name: "A", role: "B" })).rejects.toThrow("Ask Chief");
+  });
+
+  it("withdraws the pending approval when the call is stopped", async () => {
+    let decline: (error: Error) => void = () => {};
+    const call = vi.fn((method: string) =>
+      method === "team.tools.execute"
+        ? new Promise((_, reject) => {
+            decline = reject;
+          })
+        : Promise.resolve({ ok: true }),
+    );
+    const update = view(createRuntime(chief, call as never))
+      .activeTools()
+      .find((tool) => tool.name === "update_bot") as unknown as {
+      execute(id: string, args: unknown, signal: AbortSignal): Promise<unknown>;
+    };
+    const stop = new AbortController();
+    const pending = update.execute("call-3", { instructions: "New." }, stop.signal);
+    stop.abort();
+    expect(call).toHaveBeenCalledWith("tools.abort", {
+      sessionId: "session-1",
+      toolCallId: "call-3",
+      toolName: "update_bot",
+    });
+    decline(new Error("TEAM_FORBIDDEN: not approved"));
+    await expect(pending).rejects.toThrow("not approved");
   });
 });

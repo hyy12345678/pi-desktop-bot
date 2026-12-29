@@ -2629,6 +2629,10 @@ sklm: {
   },
   "permission": {
     "title": "Autorisation requise",
+    teamInstructionsPrompt: "Autoriser de nouvelles instructions permanentes pour {{bot}} ? Elles s’appliquent à toutes les conversations suivantes.",
+    teamNewInstructions: "Nouvelles instructions",
+    teamCurrentInstructions: "Instructions actuelles",
+    teamNoInstructions: "Aucune",
     "allowPrompt": "Autoriser <highlight>{{tool}}</highlight> à s'exécuter ?",
     "allowOnce": "Autoriser une fois",
     "allowSession": "Autoriser cette discussion",

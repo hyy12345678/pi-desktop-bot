@@ -2598,6 +2598,10 @@ export const ptBR = {
   },
   permission: {
     title: "Permissão necessária",
+    teamInstructionsPrompt: "Permitir novas instruções permanentes para {{bot}}? Elas valem para todas as conversas seguintes.",
+    teamNewInstructions: "Novas instruções",
+    teamCurrentInstructions: "Instruções atuais",
+    teamNoInstructions: "Nenhuma",
     allowPrompt: "Permitir a execução de <highlight>{{tool}}</highlight>?",
     allowOnce: "Permitir uma vez",
     allowSession: "Permitir nesta conversa",

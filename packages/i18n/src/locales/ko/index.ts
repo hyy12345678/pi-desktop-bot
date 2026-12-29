@@ -2642,6 +2642,10 @@ sklm: {
   },
   permission: {
     title: "권한 필요",
+    teamInstructionsPrompt: "{{bot}}의 새 상시 지침을 허용할까요? 이후의 모든 대화에 적용됩니다.",
+    teamNewInstructions: "새 지침",
+    teamCurrentInstructions: "현재 지침",
+    teamNoInstructions: "없음",
     allowPrompt: "<highlight>{{tool}}</highlight> 실행을 허용할까요?",
     allowOnce: "한 번 허용",
     allowSession: "이 채팅에서 허용",

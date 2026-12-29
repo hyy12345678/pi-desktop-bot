@@ -29,7 +29,7 @@
 | Name | 1–48 chars, no control chars, unique among live bots (case-insensitive) | The bot itself, Main Bots, user |
 | Role | 1–80 chars, one line | Same |
 | Color, avatar | Color from the theme palette; avatar = built-in set or an uploaded image ≤ 256 KiB stored by host-core | Same |
-| Instructions | ≤ 8,000 chars; standing rules and working style | Same |
+| Instructions | ≤ 8,000 chars; standing rules and working style | Same; a change made by a bot waits for the user's approval |
 | Model | Any configured, ready model, or "App default" | Same |
 | Thinking level | Only levels the model supports; others hidden | Same |
 | Working folder | A project the user has opened; changing it starts a new part once the conversation has messages (§2.5) | Main Bots, user |
@@ -121,6 +121,10 @@ The caller is the session's bot, or the user for renderer calls.
 - "When the user asked" is decided by host-core from the current turn's
   origin: the turn was started by a user message in that bot's conversation
   or group (04 §3).
+- A bot changing an existing bot's standing instructions (its own included)
+  raises an approval card showing the new and current text, in every
+  permission mode. It grants nothing for later changes. Creating a bot needs
+  no approval.
 - No role exempts a bot from tool approval; the permission preset still
   applies to every tool call.
 

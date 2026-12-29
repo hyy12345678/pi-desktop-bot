@@ -54,7 +54,7 @@ const definitions: Record<TeamToolName, Pick<AgentTool, "label" | "description" 
   update_bot: {
     label: "Update Bot",
     description:
-      "Change a bot's profile. Leave out `bot` to edit yourself; editing another bot or any folder needs a Main Bot. Changes apply from the bot's next turn. An empty string clears model, folder or section.",
+      "Change a bot's profile. Leave out `bot` to edit yourself; editing another bot or any folder needs a Main Bot. New instructions wait for the user's approval. Changes apply from the bot's next turn. An empty string clears model, folder or section.",
     parameters: Type.Object(
       {
         bot: Type.Optional(Type.String({ description: "Name of the bot to change. Leave out for yourself." })),
@@ -82,15 +82,23 @@ export function buildTeamTools(options: TeamToolsOptions): AgentTool[] {
     name,
     ...definitions[name],
     executionMode: "sequential" as const,
-    execute: async (_toolCallId: string, args: unknown) => {
-      // A refusal rejects, which pi reports to the model as a tool error.
-      const result = await options.host.call("team.tools.execute", {
-        sessionId: options.sessionId,
-        turnId: options.turnId(),
-        toolName: name,
-        args: args ?? {},
-      });
-      return { content: [{ type: "text" as const, text: JSON.stringify(result) }], details: result };
+    execute: async (toolCallId: string, args: unknown, signal?: AbortSignal) => {
+      signal?.throwIfAborted();
+      const call = { sessionId: options.sessionId, toolCallId, toolName: name };
+      // host-core may be waiting on an approval card; stopping withdraws it.
+      const withdraw = () => void options.host.call("tools.abort", call).catch(() => undefined);
+      signal?.addEventListener("abort", withdraw, { once: true });
+      try {
+        // A refusal rejects, which pi reports to the model as a tool error.
+        const result = await options.host.call("team.tools.execute", {
+          ...call,
+          turnId: options.turnId(),
+          args: args ?? {},
+        });
+        return { content: [{ type: "text" as const, text: JSON.stringify(result) }], details: result };
+      } finally {
+        signal?.removeEventListener("abort", withdraw);
+      }
     },
   }));
 }

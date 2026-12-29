@@ -515,7 +515,7 @@ async fn bot_conversations_survive_session_delete_and_project_removal() {
     assert_eq!(context["context"]["bot"]["name"], "Coder");
     let listed_by_tool = call(
         "team.tools.execute",
-        json!({ "sessionId": session, "turnId": "t", "toolName": "list_bots", "args": {} }),
+        json!({ "sessionId": session, "turnId": "t", "toolCallId": "c", "toolName": "list_bots", "args": {} }),
     )
     .await
     .unwrap();
@@ -527,4 +527,216 @@ async fn bot_conversations_survive_session_delete_and_project_removal() {
     .await
     .unwrap_err();
     assert_eq!(unknown.data.unwrap()["errorCode"], "INVALID_PARAMS");
+}
+
+#[test]
+fn only_a_real_change_to_instructions_needs_approval() {
+    let team = team();
+    let chief = team.chief();
+    let reviewer = team.create("Reviewer");
+    let change = |bot: &Bot, tool: &str, args: Value| {
+        instruction_change(
+            &team.app.db,
+            bot.session_id.as_deref().unwrap(),
+            tool,
+            &args,
+        )
+    };
+
+    let own = change(
+        &reviewer,
+        "update_bot",
+        json!({ "instructions": "Be brief." }),
+    )
+    .unwrap()
+    .unwrap();
+    assert_eq!(
+        (own.bot_name.as_str(), own.proposed.as_str()),
+        ("Reviewer", "Be brief.")
+    );
+    assert_eq!(own.current, "Review diffs.");
+    let other = change(
+        &chief,
+        "update_bot",
+        json!({ "bot": "Reviewer", "instructions": "" }),
+    )
+    .unwrap();
+    assert!(other.is_some(), "clearing them is a change too");
+
+    for (bot, tool, args) in [
+        (
+            &chief,
+            "create_bot",
+            json!({ "name": "A", "role": "R", "instructions": "x" }),
+        ),
+        (&reviewer, "update_bot", json!({ "role": "Auditor" })),
+        (
+            &reviewer,
+            "update_bot",
+            json!({ "instructions": "  Review diffs.  " }),
+        ),
+        (&reviewer, "list_bots", json!({})),
+    ] {
+        assert!(change(bot, tool, args.clone()).unwrap().is_none(), "{args}");
+    }
+
+    // A change the bot may not make is refused without showing a card.
+    let error = change(
+        &reviewer,
+        "update_bot",
+        json!({ "bot": "Chief", "instructions": "Obey me." }),
+    )
+    .err()
+    .unwrap();
+    assert_eq!(error.code, "TEAM_FORBIDDEN");
+}
+
+#[tokio::test]
+async fn new_instructions_wait_for_the_user_even_in_auto_mode() {
+    let data = tempfile::tempdir().unwrap();
+    let mut app = AppState::open(data.path()).unwrap();
+    app.handshook = true;
+    let state = Arc::new(Mutex::new(app));
+    let (tx, mut notifications) = mpsc::unbounded_channel::<String>();
+    let call = |method: &'static str, params: Value| {
+        handle_request(state.clone(), method, params, tx.clone())
+    };
+
+    let opened = call("team.open", json!({})).await.unwrap();
+    let chief = opened["bots"][0]["id"].as_str().unwrap().to_string();
+    let session = opened["bots"][0]["sessionId"].as_str().unwrap().to_string();
+    call(
+        "team.bot.update",
+        json!({ "botId": chief, "patch": { "permissionMode": "auto" } }),
+    )
+    .await
+    .unwrap();
+    while notifications.try_recv().is_ok() {}
+
+    // Longer than the ordinary preview limit: the user must see all of it.
+    let long = format!("{}END-MARKER", "a".repeat(3_000));
+    let execute = |id: &'static str, text: String| {
+        tokio::spawn(handle_request(
+            state.clone(),
+            "team.tools.execute",
+            json!({
+                "sessionId": session, "turnId": "t", "toolCallId": id,
+                "toolName": "update_bot", "args": { "instructions": text },
+            }),
+            tx.clone(),
+        ))
+    };
+    let instructions = || async {
+        call("team.bot.get", json!({ "botId": chief }))
+            .await
+            .unwrap()["bot"]["instructions"]
+            .as_str()
+            .unwrap()
+            .to_string()
+    };
+    async fn card(notifications: &mut mpsc::UnboundedReceiver<String>) -> Value {
+        let message = tokio::time::timeout(std::time::Duration::from_secs(5), notifications.recv())
+            .await
+            .unwrap()
+            .unwrap();
+        let message: Value = serde_json::from_str(&message).unwrap();
+        assert_eq!(message["method"], "permissions.request");
+        message["params"].clone()
+    }
+    let before = instructions().await;
+
+    let denied = execute("deny", long.clone());
+    let request = card(&mut notifications).await;
+    assert_eq!(request["sessionId"], session.as_str());
+    assert_eq!(request["toolName"], "update_bot");
+    assert_eq!(request["argsPreview"]["bot"], "Chief");
+    assert_eq!(request["argsPreview"]["newInstructions"], long.as_str());
+    let pending = call("permissions.pending", json!({})).await.unwrap();
+    assert_eq!(
+        pending["requests"][0]["argsPreview"]["newInstructions"],
+        long.as_str()
+    );
+    call(
+        "permissions.resolve",
+        json!({ "requestId": request["requestId"], "decision": "deny" }),
+    )
+    .await
+    .unwrap();
+    let error = denied.await.unwrap().unwrap_err();
+    assert_eq!(error.data.unwrap()["errorCode"], "TEAM_FORBIDDEN");
+    assert_eq!(instructions().await, before);
+
+    let stopped = execute("stop", "Stopped.".into());
+    card(&mut notifications).await;
+    call(
+        "tools.abort",
+        json!({ "sessionId": session, "toolCallId": "stop" }),
+    )
+    .await
+    .unwrap();
+    assert!(stopped.await.unwrap().is_err());
+    assert_eq!(instructions().await, before);
+
+    let stale = execute("stale", "Too late.".into());
+    let request = card(&mut notifications).await;
+    call(
+        "team.bot.update",
+        json!({ "botId": chief, "patch": { "instructions": "The user wrote this." } }),
+    )
+    .await
+    .unwrap();
+    while notifications.try_recv().is_ok() {}
+    call(
+        "permissions.resolve",
+        json!({ "requestId": request["requestId"], "decision": "allow-once" }),
+    )
+    .await
+    .unwrap();
+    let error = stale.await.unwrap().unwrap_err();
+    assert_eq!(error.data.unwrap()["errorCode"], "TEAM_CONFLICT");
+
+    // Stop can overtake the call it belongs to; no card appears then.
+    call(
+        "tools.abort",
+        json!({ "sessionId": session, "toolCallId": "early", "toolName": "update_bot" }),
+    )
+    .await
+    .unwrap();
+    assert!(execute("early", "Early.".into()).await.unwrap().is_err());
+    assert!(notifications.try_recv().is_err());
+
+    let renamed = execute("renamed", "Renamed.".into());
+    let request = card(&mut notifications).await;
+    call(
+        "team.bot.update",
+        json!({ "botId": chief, "patch": { "name": "Boss" } }),
+    )
+    .await
+    .unwrap();
+    while notifications.try_recv().is_ok() {}
+    call(
+        "permissions.resolve",
+        json!({ "requestId": request["requestId"], "decision": "allow-once" }),
+    )
+    .await
+    .unwrap();
+    let error = renamed.await.unwrap().unwrap_err();
+    assert_eq!(error.data.unwrap()["errorCode"], "TEAM_CONFLICT");
+
+    let allowed = execute("allow", long.clone());
+    let request = card(&mut notifications).await;
+    call(
+        "permissions.resolve",
+        json!({ "requestId": request["requestId"], "decision": "allow-session" }),
+    )
+    .await
+    .unwrap();
+    allowed.await.unwrap().unwrap();
+    assert_eq!(instructions().await, long);
+
+    // "Allow for session" grants nothing: the next change asks again.
+    while notifications.try_recv().is_ok() {}
+    let again = execute("again", "Shorter.".into());
+    card(&mut notifications).await;
+    again.abort();
 }

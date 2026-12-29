@@ -192,7 +192,7 @@ fn optional_line(value: &str, field: &str, max: usize) -> TeamResult<Option<Stri
     }
 }
 
-fn instructions(value: &str) -> TeamResult<String> {
+pub(super) fn instructions(value: &str) -> TeamResult<String> {
     let value = value.trim();
     if value.chars().count() > MAX_INSTRUCTION_CHARS {
         return Err(TeamError::invalid(format!(

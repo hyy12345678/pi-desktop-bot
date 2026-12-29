@@ -19,7 +19,7 @@ pub use bots::{Bot, BotPatch, NewBot};
 pub use context::context_for_session;
 pub use parts::{attach, ensure_deletable, is_part, open_conversation, TeamBinding};
 pub use rights::Actor;
-pub use tools::execute;
+pub use tools::{ensure_unchanged, execute, instruction_change, InstructionChange};
 
 use crate::db::Database;
 

@@ -118,6 +118,10 @@ the unmerged `main`.
   `review_rpc_records_workspace_scratch_and_approved_external_write_edit`,
   `outside_paths_prompt_in_plan_and_auto_allows_after_mode_switch`,
   `user_login_path_probes_a_real_path`.
+- `host-core` `config_sync::engine::apply::*` (12 tests) fail with
+  `SKILL_LIMIT_EXCEEDED` when `~/.agents/skills` holds a large package,
+  because they read the real home directory. Run them with an empty `HOME`
+  (keep `CARGO_HOME` and `RUSTUP_HOME` pointing at the real ones).
 
 ## 8. Progress record
 

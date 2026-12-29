@@ -2636,6 +2636,10 @@ sklm: {
     tasks: "Görevler",
   },
   permission: {
+    teamInstructionsPrompt: "{{bot}} için yeni kalıcı talimatlara izin verilsin mi? Sonraki tüm konuşmalarda geçerli olur.",
+    teamNewInstructions: "Yeni talimatlar",
+    teamCurrentInstructions: "Mevcut talimatlar",
+    teamNoInstructions: "Yok",
     title: "İzin gerekiyor",
     allowPrompt: "<highlight>{{tool}}</highlight> çalıştırılsın mı?",
     allowOnce: "Bir kez izin ver",
