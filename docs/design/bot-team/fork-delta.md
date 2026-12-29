@@ -18,6 +18,8 @@ expected to conflict.
 | --- | --- | --- | --- |
 | `AGENTS.md`, `CLAUDE.md` | §2 scoped-rules table lists only `AGENTS.md` files that exist; `Policy-Sync` bumped | Upstream table named six missing files | P0 |
 | `docs/adr/README.md` | Index row `bot-team-core` | New ADR | P0 |
+| `AGENTS.md`, `CLAUDE.md` | One "This fork" line in §5 pointing to `fork-workflow.md`; `Policy-Sync` bumped | Fork worktree rules live in a fork-owned file to keep upstream conflicts small | P0 |
+| `.github/workflows/ci.yml` | Step running `scripts/fork-worktree.test.mjs` | Keep the worktree tooling under CI | P0 |
 | `examples/plugins/README.md` | pi-bot section | Plugin prototype (retired in P1) | prototype |
 | `package.json` | `test:e2e:pi-bot*` scripts | Prototype E2E (retired in P1) | prototype |
 | `packages/shared/src/session-collaboration.ts` | Optional `delivery` on `SessionCollaborationSendRequest` | Type matched the Electron service; candidate for an upstream `fix` PR | prototype |
@@ -37,7 +39,9 @@ constants and packaging config.
 
 ## Fork-owned paths
 
-- `docs/design/bot-team/`, `docs/design/pi-bot/`, `docs/adr/bot-team-core.md`
+- `docs/design/bot-team/` (including `fork-workflow.md`), `docs/design/pi-bot/`,
+  `docs/adr/bot-team-core.md`
+- `scripts/fork-worktree.mjs`, `scripts/fork-worktree.test.mjs`
 - `examples/plugins/pi-bot/`, `apps/desktop/test/plugin-pi-bot.test.mjs`,
   `scripts/e2e-pi-bot*.mjs` (prototype)
 - Planned: `crates/host-core/src/team/`, `crates/host-core/src/rpc/team_rpc.rs`,
@@ -50,10 +54,12 @@ constants and packaging config.
 Every two weeks and before each phase branch:
 
 ```bash
+node scripts/fork-worktree.mjs create chore/sync-upstream-<date>   # picks install mode
+cd ../pi-desktop-bot-worktrees/chore-sync-upstream-<date>
 git fetch upstream
-git switch -c chore/sync-upstream-<date> origin/main
 git merge upstream/main          # resolve only files listed above
-node --test apps/desktop/test/*.test.mjs   # plus the phase's team suites
+pnpm install --frozen-lockfile && pnpm build:js
+pnpm --filter @pi-desktop/desktop typecheck && pnpm -r --if-present test
 ```
 
 Open the sync as a PR into the fork's `main`. Update "Last upstream merge"

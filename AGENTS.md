@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Policy-Sync: 2026-12-28.1
+Policy-Sync: 2026-12-28.2
 
 Mandatory rules for AI coding agents working in PI-Desktop.
 
@@ -192,6 +192,8 @@ or security boundary requires an ADR.
 ---
 
 ## 5. Multi-Agent Isolation Is Mandatory
+
+**This fork:** create and remove worktrees with `node scripts/fork-worktree.mjs`, never run `pnpm` in a linked worktree, and follow [`docs/design/bot-team/fork-workflow.md`](docs/design/bot-team/fork-workflow.md), which refines this section.
 
 Assume multiple agents work concurrently.
 

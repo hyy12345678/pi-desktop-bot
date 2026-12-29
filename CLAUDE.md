@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Policy-Sync: 2026-12-28.1
+Policy-Sync: 2026-12-28.2
 
 Instructions for Claude Code CLI and Claude Cowork on PI-Desktop.
 
@@ -31,6 +31,8 @@ Reply to the user in the language they used (Chinese request → Chinese answer,
 ## Hard rules (do not negotiate)
 
 ### Worktree isolation
+
+**This fork:** create and remove worktrees with `node scripts/fork-worktree.mjs`, never run `pnpm` in a linked worktree, and follow [`docs/design/bot-team/fork-workflow.md`](docs/design/bot-team/fork-workflow.md), which refines this section.
 
 Every request uses:
 
