@@ -1228,6 +1228,13 @@
   font-size: var(--text-sm);
 }
 
+.permission-card-instructions {
+  margin: 4px 0 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: var(--text-sm);
+}
+
 .permission-card-args {
   max-height: 240px;
   margin-top: 12px;

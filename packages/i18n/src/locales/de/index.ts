@@ -2629,6 +2629,10 @@ sklm: {
   },
   "permission": {
     "title": "Berechtigung erforderlich",
+    teamInstructionsPrompt: "Neue dauerhafte Anweisungen für {{bot}} zulassen? Sie gelten für alle späteren Gespräche.",
+    teamNewInstructions: "Neue Anweisungen",
+    teamCurrentInstructions: "Aktuelle Anweisungen",
+    teamNoInstructions: "Keine",
     "allowPrompt": "Ausführung von <highlight>{{tool}}</highlight> zulassen?",
     "allowOnce": "Einmal zulassen",
     "allowSession": "Für diesen Chat zulassen",

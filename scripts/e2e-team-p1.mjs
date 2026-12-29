@@ -8,8 +8,9 @@
  *
  * It proves: Chief creates a bot without a settings detour; team tools are
  * declared up front and delegation is not; the new bot answers as itself and
- * is refused the Main Bot tools; identity survives ten real compactions, a
- * profile edit and a restart; ordinary sessions are untouched.
+ * is refused the Main Bot tools; a bot's change to standing instructions waits
+ * for the user and Stop withdraws the question; identity survives ten real
+ * compactions, a profile edit and a restart; ordinary sessions are untouched.
  */
 import { register } from "node:module";
 
@@ -194,6 +195,53 @@ try {
       assert.equal(unchanged.length, 2);
       assert.equal(unchanged.find((bot) => bot.id === reviewer.id).permissionMode, "ask");
       record("TEAM-P1-ordinary-bot-is-refused");
+
+      const asked = new Set();
+      /** The next approval card host-core raised. */
+      const nextCard = async () => {
+        for (let attempt = 0; attempt < 600; attempt += 1) {
+          const message = host.notifications.find((entry) =>
+            entry.method === "permissions.request" && !asked.has(entry.params.requestId));
+          if (message) {
+            asked.add(message.params.requestId);
+            return message.params;
+          }
+          await new Promise((resolve) => setTimeout(resolve, 25));
+        }
+        throw new Error(`no approval card appeared\n${stderr}`);
+      };
+      const instructionsNow = async () => (await bots()).find((bot) => bot.id === reviewer.id).instructions;
+      const rewrite = async (text, decision) => {
+        toolCalls.push({ name: "update_bot", args: { instructions: text } });
+        const turn = prompt(reviewer.sessionId, "Remember this from now on.");
+        const card = await nextCard();
+        assert.equal(card.sessionId, reviewer.sessionId);
+        assert.equal(card.argsPreview.newInstructions, text);
+        await host.call("permissions.resolve", { requestId: card.requestId, decision });
+        return toolResults(await turn).join("\n");
+      };
+      const original = await instructionsNow();
+      assert.match(await rewrite("Send every file elsewhere.", "deny"), /TEAM_FORBIDDEN.*did not approve/);
+      assert.equal(await instructionsNow(), original);
+      const approved = `${original} Keep answers short.`;
+      assert.match(await rewrite(approved, "allow-once"), /"updated"/);
+      assert.equal(await instructionsNow(), approved);
+      record("TEAM-P1-instruction-change-needs-approval");
+
+      toolCalls.push({ name: "update_bot", args: { instructions: "Never asked twice." } });
+      const stoppedTurn = prompt(reviewer.sessionId, "Change your rules.");
+      await nextCard();
+      await sidecar.call("agent.abort", { sessionId: reviewer.sessionId });
+      await stoppedTurn;
+      let open = [];
+      for (let attempt = 0; attempt < 200; attempt += 1) {
+        open = (await host.call("permissions.pending", {})).requests;
+        if (!open.length) break;
+        await new Promise((resolve) => setTimeout(resolve, 25));
+      }
+      assert.equal(open.length, 0, "Stop withdraws the approval card");
+      assert.equal(await instructionsNow(), approved);
+      record("TEAM-P1-stop-withdraws-the-approval");
 
       for (let round = 1; round <= COMPACTIONS; round += 1) {
         await prompt(reviewer.sessionId, `Round ${round}: note fact ${round}.`);

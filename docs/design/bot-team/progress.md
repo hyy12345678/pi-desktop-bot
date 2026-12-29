@@ -10,8 +10,8 @@ Last updated: 2026-12-29.
 ## Where things stand
 
 The team works headlessly: host-core stores bots, the agent runtime gives a
-bot its identity and team tools, and Electron main wires both into a session
-launch. **Nothing in the app opens the team yet**, so users see no change
+bot its identity and team tools, Electron main wires both into a session
+launch, and a bot's change to standing instructions waits for the user. **Nothing in the app opens the team yet**, so users see no change
 until the UI slice (P1c) lands.
 
 Next: P1c, the sidebar Team section and bot conversation.
@@ -21,7 +21,7 @@ Next: P1c, the sidebar Team section and bot conversation.
 | Phase | Theme | State |
 | --- | --- | --- |
 | P0 | Foundations and decisions | Done |
-| P1 | Global team, bots, Chief, direct chat | In progress (2 of 4 slices) |
+| P1 | Global team, bots, Chief, direct chat | In progress |
 | P2–P8 | See the roadmap | Not started |
 
 ### P1 slices
@@ -30,7 +30,9 @@ Next: P1c, the sidebar Team section and bot conversation.
 | --- | --- | --- |
 | P1a | host-core `team/` domain, `team.*` RPC, `SessionSummary.team` | Done, #6 |
 | P1b | Team tools, `team` system section, launch wiring, `e2e-team-p1` | Done, #7 |
-| P1c | Sidebar Team section, bot header, details panel, Team settings, onboarding, i18n | Next |
+| P1c-1 | Approval card for a bot's instruction changes | Done, #8 |
+| P1c-2 | Sidebar Team section, bot conversation and header; team sessions out of Recent and Projects | Next |
+| P1c-3 | Details panel, Team settings, onboarding | Not started |
 | P1d | Import from the plugin prototype; retire the plugin | Not started |
 
 ## P1 acceptance ([05-roadmap.md](05-roadmap.md) §P1)
@@ -58,6 +60,7 @@ Next: P1c, the sidebar Team section and bot conversation.
 | 2026-12-29 | #5 | Upstream sync to `e24af6967` |
 | 2026-12-29 | #6 | P1a: host-core team domain |
 | 2026-12-29 | #7 | P1b: runtime tools and identity, launch wiring, end-to-end test |
+| 2026-12-29 | #8 | P1c-1: instruction changes need the user's approval |
 
 ## Decisions taken during implementation
 
@@ -68,20 +71,20 @@ Next: P1c, the sidebar Team section and bot conversation.
 | 2026-12-29 | No `ask_user` tool; bots use the existing `asktool` | It already shows a choice card and is always declared |
 | 2026-12-29 | `stop_bot` moves to P2 | Before delegation, bots only run when the user talks to them, and the user has a Stop button |
 | 2026-12-29 | Bot conversations get no `Task` tools and no `EnterPlanMode` | D4, and team sessions run in Agent mode |
+| 2026-12-29 | A bot changing any existing bot's standing instructions raises an approval card, in every permission mode, with no "allow for session" (user decision) | Text from a web page or file must not make itself permanent in a system prompt |
 
 ## Open questions
 
-- **A bot can rewrite its own standing instructions** (03 §2.1 allows it).
-  Text injected through a web page or file could therefore persist into its
-  system prompt. Tool approval still applies to what the bot then does.
-  Option: ask the user to approve instruction changes. Decide before the UI
-  makes bots usable.
+- None that block the next slice.
 
 ## Known gaps
 
 - Changing model or permission preset in the composer of a bot conversation
   is not written back to the profile (P1c).
 - The composer can still switch a bot conversation to Plan or Goal (P1c).
+- A bot can still rewrite a role or name without approval. Both are one line
+  and appear in other bots' rosters.
+- The LAN web page shows an instruction approval as a generic tool card.
 - The plugin prototype's tools are still offered beside the team tools until
   the plugin is retired (P1d).
 - After a profile edit the old text stays in the transcript's first system
@@ -94,7 +97,7 @@ Next: P1c, the sidebar Team section and bot conversation.
 cargo test -p host-core --locked team::
 pnpm build:js
 pnpm --filter @pi-desktop/agent-runtime exec vitest run src/team
-node --test apps/desktop/test/team-session-launch.test.mjs
+node --test apps/desktop/test/team-*.test.mjs
 cargo build -p host-core --locked && pnpm test:e2e:team-p1
 ```
 

@@ -47,6 +47,11 @@ bot model output / tool results / other bots / ledger / web / files / MCP
 - **Rights changes are user-only and not exposed as tools.** `update_bot`
   has no fields for permission preset, Main, or private; host-core rejects
   them even if a model sends them.
+- **Standing instructions change only with the user's consent.** They are
+  part of a bot's system prompt, so injected text could make itself
+  permanent. host-core raises an approval for every change a bot makes to an
+  existing bot, whatever the permission mode, shows the whole text, and
+  refuses it if the bot changed while the user was deciding.
 - **No approving on the user's behalf.** Approval cards are answered only
   from the renderer. A bot that is denied an action cannot route the same
   action through another bot: `delegate_work` briefs are data, and the

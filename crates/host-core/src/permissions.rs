@@ -338,6 +338,25 @@ impl PermissionManager {
         (request, rx)
     }
 
+    /// A request whose arguments must be read in full before approving, such as
+    /// text that becomes part of a bot's system prompt. The caller bounds the
+    /// size; the usual preview truncation would hide the end of it.
+    pub fn create_full_preview_request(
+        &mut self,
+        params: PermissionRequestParams<'_>,
+    ) -> (
+        PermissionRequest,
+        tokio::sync::oneshot::Receiver<PermissionDecision>,
+    ) {
+        let args = params.args_preview.clone();
+        let (mut request, rx) = self.create_request_with_risk_and_shell(params);
+        request.args_preview = args.clone();
+        if let Some(pending) = self.pending.get_mut(&request.request_id) {
+            pending.request.args_preview = args;
+        }
+        (request, rx)
+    }
+
     /// Open requests, oldest first, optionally scoped to one session. Requests
     /// remain open until an explicit decision or cancellation settles them.
     pub fn pending_requests(&self, session_id: Option<&str>) -> Vec<PendingPermission> {

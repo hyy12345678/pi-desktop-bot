@@ -12,8 +12,9 @@ use serde_json::{json, Value};
 use tokio::sync::{mpsc, Mutex};
 
 use super::{emit_notification, rpc_err, JsonRpcError};
+use crate::permissions::{PermissionDecision, PermissionRequestParams};
 use crate::state::AppState;
-use crate::team::{self, Actor, BotPatch, NewBot, TeamError};
+use crate::team::{self, Actor, BotPatch, InstructionChange, NewBot, TeamError};
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -42,10 +43,10 @@ struct SessionId {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Tool {
     session_id: String,
-    /// Sent by the sidecar for every host proxy call.
     #[serde(default)]
-    #[allow(dead_code)]
     turn_id: Option<String>,
+    /// Ties an approval card to the call, so stopping the call withdraws it.
+    tool_call_id: String,
     tool_name: String,
     args: Value,
 }
@@ -66,12 +67,115 @@ fn error(error: TeamError) -> JsonRpcError {
     rpc_err(code, error.to_string(), error.code)
 }
 
+/// Ask the user before a bot changes standing instructions. The card is shown
+/// whatever the session's permission mode is, and no session grant skips it.
+/// The state lock is released while the user decides.
+async fn confirm_instructions(
+    state: &Arc<Mutex<AppState>>,
+    tx: &mpsc::UnboundedSender<String>,
+    p: &Tool,
+    change: &InstructionChange,
+) -> Result<(), JsonRpcError> {
+    let refused = || {
+        error(TeamError::forbidden(
+            "The user did not approve the new instructions. Do not retry unless they ask.",
+        ))
+    };
+    let (request, decision, mut stopped) = {
+        let mut st = state.lock().await;
+        // Also catches a Stop that arrived before this request did.
+        let stopped = st
+            .register_tool_cancellation(&p.session_id, &p.tool_call_id, &p.tool_name)
+            .map_err(|code| rpc_err(1008, code.clone(), &code))?;
+        if *stopped.borrow() {
+            st.clear_tool_cancellation(&p.session_id, &p.tool_call_id, &p.tool_name);
+            return Err(refused());
+        }
+        let (request, decision) =
+            st.permissions
+                .create_full_preview_request(PermissionRequestParams {
+                    session_id: &p.session_id,
+                    turn_id: p.turn_id.as_deref(),
+                    tool_call_id: &p.tool_call_id,
+                    tool_name: &p.tool_name,
+                    args_preview: json!({
+                        "bot": change.bot_name,
+                        "newInstructions": change.proposed,
+                        "currentInstructions": change.current,
+                    }),
+                    reason: "Changes a bot's standing instructions",
+                    declared_risk: None,
+                    command_shell_id: None,
+                });
+        st.register_pending_permission(
+            &request.request_id,
+            &request.session_id,
+            &request.tool_call_id,
+        );
+        (request, decision, stopped)
+    };
+    emit_notification(tx, "permissions.request", json!(request)).await;
+    let approved = tokio::select! {
+        decision = decision => matches!(
+            decision,
+            Ok(PermissionDecision::AllowOnce | PermissionDecision::AllowSession)
+        ),
+        // `changed` also ends when the host shuts down.
+        _ = stopped.changed() => false,
+    };
+    let mut st = state.lock().await;
+    st.cancel_pending_permission(&p.session_id, &p.tool_call_id);
+    st.clear_tool_cancellation(&p.session_id, &p.tool_call_id, &p.tool_name);
+    if approved {
+        Ok(())
+    } else {
+        Err(refused())
+    }
+}
+
+async fn execute_tool(
+    state: Arc<Mutex<AppState>>,
+    tx: &mpsc::UnboundedSender<String>,
+    params: Value,
+) -> Result<Value, JsonRpcError> {
+    let p: Tool = parse(params)?;
+    let change = {
+        let st = state.lock().await;
+        team::instruction_change(&st.db, &p.session_id, &p.tool_name, &p.args).map_err(error)?
+    };
+    if let Some(change) = &change {
+        confirm_instructions(&state, tx, &p, change).await?;
+    }
+    let outcome = {
+        let st = state.lock().await;
+        if let Some(change) = &change {
+            team::ensure_unchanged(&st.db, change).map_err(error)?;
+        }
+        team::execute(
+            &st.db,
+            &st.secrets,
+            &p.session_id,
+            &p.tool_name,
+            p.args.clone(),
+        )
+        .map_err(error)?
+    };
+    if outcome.changed {
+        emit_notification(tx, "team.changed", json!({})).await;
+    }
+    Ok(outcome.result)
+}
+
 pub(super) async fn handle(
     state: Arc<Mutex<AppState>>,
     tx: &mpsc::UnboundedSender<String>,
     method: &str,
     params: Value,
 ) -> Result<Value, JsonRpcError> {
+    // Takes the lock itself: it may wait for the user.
+    if method == "team.tools.execute" {
+        return execute_tool(state, tx, params).await;
+    }
     let st = state.lock().await;
     let user = Actor::User;
     let (response, changed) = match method {
@@ -117,12 +221,6 @@ pub(super) async fn handle(
             let p: SessionId = parse(params)?;
             let context = team::context_for_session(&st.db, &p.session_id).map_err(error)?;
             (json!({ "context": context }), false)
-        }
-        "team.tools.execute" => {
-            let p: Tool = parse(params)?;
-            let outcome = team::execute(&st.db, &st.secrets, &p.session_id, &p.tool_name, p.args)
-                .map_err(error)?;
-            (outcome.result, outcome.changed)
         }
         _ => return Err(rpc_err(-32601, "method not found", "METHOD_NOT_FOUND")),
     };

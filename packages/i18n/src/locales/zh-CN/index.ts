@@ -2619,6 +2619,10 @@ sklm: {
     tasks: "任务",
   },
   permission: {
+    teamInstructionsPrompt: "允许修改 {{bot}} 的长期指令吗？修改后会影响它以后的所有对话。",
+    teamNewInstructions: "新指令",
+    teamCurrentInstructions: "当前指令",
+    teamNoInstructions: "无",
     title: "需要权限",
     allowPrompt: "允许 <highlight>{{tool}}</highlight> 运行吗？",
     allowOnce: "允许一次",

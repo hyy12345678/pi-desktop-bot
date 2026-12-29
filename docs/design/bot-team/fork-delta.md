@@ -45,6 +45,11 @@ expected to conflict.
 | `apps/desktop/electron/main/runtime/session-launch.ts` | Add `teamContext`, drop delegates for a bot | Launch wiring | P1 |
 | `package.json`, `.github/workflows/ci.yml` | `test:e2e:team-p1` script and CI step | Gate the team end to end | P1 |
 
+| `crates/host-core/src/permissions.rs`, `rpc/mod.rs` | `create_full_preview_request`; `team.tools.execute` has no request budget | An instruction approval shows all the text and waits for the user | P1 |
+| `packages/shared/src/rpc-timeouts.ts` | `team.tools.execute` has no transport timeout | Same | P1 |
+| `apps/desktop/src/components/PermissionCard.tsx`, `apps/desktop/src/styles/messages.css` | Instruction-change presentation | Same | P1 |
+| `packages/i18n/src/locales/*/index.ts` | `permission.team*` strings | Same | P1 |
+
 Planned edits (registration lines only), filled in when each phase lands:
 `apps/desktop/electron/main/index.ts`, `apps/desktop/electron/main/ipc/register.ts`,
 `packages/shared/src/protocol.ts`, `apps/desktop/src/stores/app-state.ts`,
@@ -73,8 +78,7 @@ Planned edits (registration lines only), filled in when each phase lands:
   `packages/shared/src/types/team.ts`
 - `packages/agent-runtime/src/team/`, `apps/desktop/electron/main/team/`,
   `apps/desktop/test/team-*.test.mjs`, `scripts/e2e-team-*.mjs`
-- Planned:
-  `apps/desktop/src/features/team/`
+- `apps/desktop/src/features/team/`
 
 ## Upstream sync routine (D3)
 

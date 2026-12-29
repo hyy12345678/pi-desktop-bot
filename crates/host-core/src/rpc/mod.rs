@@ -609,8 +609,12 @@ const RPC_PERMISSION_WAIT_CAP_MS: u64 = 120_000;
 /// install bounds the time before its last safe point. `tools.execute` follows
 /// its own effective tool timeout (plus permission cap and grace).
 fn request_budget_ms(method: &str, params: &Value) -> Option<u64> {
-    if matches!(method, "configSync.syncNow" | "market.install") {
-        // These Host-owned operations manage their own I/O and completion.
+    if matches!(
+        method,
+        "configSync.syncNow" | "market.install" | "team.tools.execute"
+    ) {
+        // These Host-owned operations manage their own I/O and completion; a
+        // team tool may wait for the user to approve new instructions.
         return None;
     }
     if !matches!(method, "tools.execute" | "tools.workspaceExecute") {

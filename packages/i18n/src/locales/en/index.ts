@@ -2651,6 +2651,10 @@ sklm: {
     tasks: "Tasks",
   },
   permission: {
+    teamInstructionsPrompt: "Let {{bot}} have new standing instructions? They apply to every later conversation.",
+    teamNewInstructions: "New instructions",
+    teamCurrentInstructions: "Current instructions",
+    teamNoInstructions: "None",
     title: "Permission needed",
     allowPrompt: "Allow <highlight>{{tool}}</highlight> to run?",
     allowOnce: "Allow once",

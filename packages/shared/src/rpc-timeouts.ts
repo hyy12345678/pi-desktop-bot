@@ -103,6 +103,8 @@ export function rpcTimeoutMs(
   if (method === "tools.execute" || method === "tools.workspaceExecute") return undefined;
   // Human confirmation waits can exceed the default 130s transport timeout.
   if (method === "experts.confirmations.request") return undefined;
+  // A team tool may wait for the user to approve a bot's new instructions.
+  if (method === "team.tools.execute") return undefined;
   // Electron Main bounds check execution (timeoutMs <= 120s) with abort/cancel;
   // keep the proxy transport unbounded to avoid racing nested confirmations.
   if (method === "experts.beforeTurnFinish") return undefined;
