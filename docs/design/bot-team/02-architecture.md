@@ -266,7 +266,7 @@ runtime frames as `<plugin-context trust="untrusted">` on the user message.
 The core design replaces it.
 
 - **Launch.** `apps/desktop/electron/main/runtime/session-launch.ts` asks
-  `team-launch.ts` for a `teamContext` when the session has a `team` binding
+  `team/team-launch.ts` for a `teamContext` when the session has a `team` binding
   (one call, beside the existing `expertPayload`). Host-core assembles it
   (`team.context.forSession`): bot identity, instructions, rights, group
   notice and member list for member sessions, and the team roster (names,
@@ -274,10 +274,10 @@ The core design replaces it.
   waiting) is **not** included, to keep the prompt cache stable; bots read it
   with `list_bots`.
 - **Runtime.** `team/team-prompt.ts` renders `teamContext` as its own
-  `composeSystemPrompt` section `team`, placed after `runtime` and before
-  `skills`. System sections are stored in compaction checkpoints
+  `composeSystemPrompt` section `team`, placed directly after `runtime`. System sections are stored in compaction checkpoints
   (`systemMessageJson`) and recomposed at launch, so the identity survives
-  compaction and restore and reflects profile edits from the next turn.
+  compaction and restore. A profile or roster edit reaches a live runtime
+  through `setTeam` and is appended as a section update from the next turn.
 - **Size.** Bounded to 6,000 characters plus the bot's instructions (≤
   8,000). The roster is truncated by section with a "use list_bots" line.
 

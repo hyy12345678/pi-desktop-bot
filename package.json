@@ -135,6 +135,7 @@
     "test:e2e:context-strategy-budget": "node scripts/e2e-context-strategy-budget.mjs",
     "test:e2e:collaboration": "node scripts/e2e-session-collaboration.mjs",
     "test:e2e:pi-bot": "node scripts/e2e-pi-bot.mjs",
+    "test:e2e:team-p1": "node scripts/e2e-team-p1.mjs",
     "test:e2e:pi-bot-compaction": "node scripts/e2e-pi-bot-compaction.mjs",
     "test:e2e:pi-bot-panel": "node scripts/e2e-pi-bot-panel.mjs",
     "test:e2e:session-completion": "node scripts/e2e-session-completion.mjs",

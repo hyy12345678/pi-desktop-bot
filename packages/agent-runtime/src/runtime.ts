@@ -1,4 +1,5 @@
 import { acceptsCodemodePreference, appendLocalFileReferenceContext } from "@pi-desktop/shared";
+import type { TeamContext } from "@pi-desktop/shared";
 import { checkModelRequestBudget, LocalContextLimitError, prepareModelRequestContext, validateModelRequestContext, withModelToolDeclarations } from "./model-request-context.js";
 import { ModelSwitchLifecycle, requestModelBinding, type RequestModelBinding } from "./model-switch.js";
 import { activationInstructions, optionalToolsPrompt, ptcControls } from "./codemode/tool-surface.js";
@@ -314,6 +315,8 @@ import { matchesCacheWarmingInstructions } from "./cache-warming-instructions.js
 import { projectInstructionsPrompt } from "./project-instructions-prompt.js";
 import { ProjectInstructionUpdates } from "./project-instruction-updates.js";
 import { ExpertFinishGate, type RuntimeExpertConfig } from "./expert-finish-gate.js";
+import { TEAM_SECTION, teamPrompt } from "./team/team-prompt.js";
+import { buildTeamTools, isTeamToolName } from "./team/team-tools.js";
 import { appendExpertCompactionReminder, assembleExpertSubagentTools, createRuntimeExpertFinishGate, evaluateExpertToolCommitGate, extractLatestAssistantText, isPlanSafeToolDef, mergeMainExpertPluginTools, runExpertDeliveryLoop } from "./expert-runtime-bridge.js";
 import type { CustomSystemPrompt } from "./custom-system-prompt.js";
 import { projectMemoryPrompt } from "./project-memory-prompt.js";
@@ -1048,6 +1051,8 @@ export type AgentRuntimeOptions = {
   pluginTools?: PluginToolDef[];
   pluginSkills?: PluginSkillDef[];
   expert?: RuntimeExpertConfig;
+  /** Set for a team bot's conversation: its identity and team tools. */
+  team?: TeamContext;
   planTaskActive?: boolean;
   baseMode?: "agent" | "ptc";
   trustedExtensions?: TrustedExtensionSpec[];
@@ -2052,6 +2057,7 @@ export class DesktopAgentRuntime {
   private compactionRequestShape?: CompactionRequestShape;
   private compactionShapeLogged = false;
   private expert?: RuntimeExpertConfig;
+  private team?: TeamContext;
   private expertFinishGate?: ExpertFinishGate;
   private suppressExpertCheckRunEnd = false;
   /** Final assistant reply held until an Expert delivery check accepts it. */
@@ -2102,6 +2108,7 @@ export class DesktopAgentRuntime {
     this.pluginTools = opts.pluginTools ?? [];
     this.pluginSkills = [...(opts.pluginSkills ?? [])].sort((left, right) => left.id.localeCompare(right.id));
     this.expert = opts.expert;
+    this.team = opts.team;
     this.expertFinishGate = createRuntimeExpertFinishGate({
       sessionId: this.sessionId, host: this.host, expert: this.expert,
       getElapsedMs: () => (this.requestStartedAt ? Date.now() - this.requestStartedAt : 0),
@@ -2603,6 +2610,20 @@ Do not invent objections or turn speculative risks into blockers. Stop when the 
     this.setAgentSystemPrompt(this.composeSystemPrompt());
   }
 
+  /** Follow profile and roster edits from the next turn. */
+  setTeam(team: TeamContext | undefined): void {
+    if (this.disposed) throw new Error("runtime disposed");
+    if (this.getStatus().isRunning) throw new Error("cannot update the team during an active turn");
+    if (safeJson(this.team ?? null) === safeJson(team ?? null)) return;
+    const membershipChanged = Boolean(this.team) !== Boolean(team);
+    this.team = team;
+    if (membershipChanged) {
+      this.rebuildToolCatalog();
+      this.setAgentTools();
+    }
+    this.setAgentSystemPrompt(this.composeSystemPrompt());
+  }
+
   /**
    * Switch the mode (or its definition) on this Agent without creating
    * another Agent. Only the builtin Plan negotiates a proposal (D198); every
@@ -2839,6 +2860,7 @@ Do not invent objections or turn speculative risks into blockers. Stop when the 
     const optional = optionalToolsPrompt(this.toolCatalog, this.deferredToolNames, this.isEffectiveAgentLevel() && this.modeState.usesPtc());
     this.composedSections = {
       runtime: this.baseSystemPrompt,
+      ...(this.team ? { [TEAM_SECTION]: teamPrompt(this.team) } : {}),
       ...(this.trackToolActivation && this.declarationPolicy ? {
         [TOOL_ACTIVATION_SECTION]: toolActivationSection(this.declarationPolicy.key, this.activeDeferredToolNames),
       } : {}),
@@ -4502,7 +4524,7 @@ Do not invent objections or turn speculative risks into blockers. Stop when the 
     };
     const skillTools: AgentTool[] = effectiveAgentLevel && this.pluginSkills.length ? [this.skillTool] : [];
     const modeTools = [
-      ...(effectiveAgentLevel && this.modeState.offersAgentModeOnlyTools() ? [this.buildEnterModeTool("plan")] : []),
+      ...(effectiveAgentLevel && this.modeState.offersAgentModeOnlyTools() && !this.team ? [this.buildEnterModeTool("plan")] : []),
       ...(this.mode === "plan" || this.planTaskActive ? [this.buildSubmitTool("plan")] : []),
       ...(this.modeState.modeTurn ? [this.buildCompleteStageTool()] : []),
       // Only the builtin Goal may park its own run: the checkpoint pauses the
@@ -4514,10 +4536,11 @@ Do not invent objections or turn speculative risks into blockers. Stop when the 
     // Subagent controls and background Bash job controls are independent
     // domains; neither exposes a blocking Wait tool. Contract modes retain
     // declarations for history but reject execution before these handlers.
+    // A team splits work across bots, which the user can see, so a bot's
+    // conversation has no delegation tools.
     const subagentTools = this.planTaskActive ? [] : [
-      ...(this.subagents.length ? [this.buildSubagentTool(), this.buildSubagentSendTool()] : []),
-      this.buildSubagentListTool(),
-      this.buildSubagentStopTool(),
+      ...(this.subagents.length && !this.team ? [this.buildSubagentTool(), this.buildSubagentSendTool()] : []),
+      ...(this.team ? [] : [this.buildSubagentListTool(), this.buildSubagentStopTool()]),
       ...buildBashJobTools({
         host: this.host,
         sessionId: this.sessionId,
@@ -4538,8 +4561,11 @@ Do not invent objections or turn speculative risks into blockers. Stop when the 
         if (source) this.delegateOrigins.set(tool, source);
       }
     }
+    const teamTools = this.team && effectiveAgentLevel
+      ? buildTeamTools({ host: this.host, sessionId: this.sessionId, turnId: () => this.turnId })
+      : [];
     this.directTools = effectiveAgentLevel && this.modeState.usesPtc()
-      ? ptcControls(builtins, [...codemodeTools, askTool, ...skillTools, ...modeTools, ...subagentTools, ...contextTools], TOOL_SEARCH_NAME)
+      ? ptcControls(builtins, [...codemodeTools, askTool, ...skillTools, ...modeTools, ...subagentTools, ...teamTools, ...contextTools], TOOL_SEARCH_NAME)
       : undefined;
     const ordinary = (tool: AgentTool) => !this.directTools?.has(tool.name);
     return [
@@ -4551,6 +4577,7 @@ Do not invent objections or turn speculative risks into blockers. Stop when the 
       ...skillTools,
       ...modeTools,
       ...subagentTools,
+      ...teamTools,
       ...contextTools,
       ...extensionTools.filter(ordinary),
     ];
@@ -4722,6 +4749,7 @@ Do not invent objections or turn speculative risks into blockers. Stop when the 
       name === GOAL_CHECKPOINT_TOOL_NAME ||
       // Codemode is opt-in; once enabled it is declared up front.
       name === CODEMODE_TOOL_NAME ||
+      (this.team !== undefined && isTeamToolName(name)) ||
       (this.isEffectiveAgentLevel()
         ? AGENT_CORE_TOOL_NAMES.has(name)
         : CONTRACT_CORE_TOOL_NAMES.has(name) || this.isPlanSafePluginTool(name))

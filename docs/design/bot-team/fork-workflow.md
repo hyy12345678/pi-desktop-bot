@@ -118,3 +118,10 @@ the unmerged `main`.
   `review_rpc_records_workspace_scratch_and_approved_external_write_edit`,
   `outside_paths_prompt_in_plan_and_auto_allows_after_mode_switch`,
   `user_login_path_probes_a_real_path`.
+
+## 8. Progress record
+
+Every pull request that changes the bot team updates
+[progress.md](progress.md) in the same change: the slice or phase state, the
+acceptance table, the log line, and any new decision, open question, or known
+gap. A session that picks up the work reads that file first.

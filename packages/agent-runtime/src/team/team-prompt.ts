@@ -1,0 +1,43 @@
+/**
+ * The `team` system section: a bot's identity and rules
+ * (docs/design/bot-team/02-architecture.md §5). It is part of the system
+ * prompt, so it survives compaction and follows profile edits.
+ */
+import type { TeamContext } from "@pi-desktop/shared";
+
+export const TEAM_SECTION = "team";
+/** Bound on everything but the bot's own instructions, which host-core caps. */
+export const MAX_TEAM_SECTION_CHARS = 6_000;
+
+const ROSTER_CUT = "- More bots are on the team. Use list_bots to see them.";
+
+export function teamPrompt(context: TeamContext): string {
+  const { bot, roster } = context;
+  const identity = [
+    "## Your identity in this team",
+    `You are ${bot.name}, ${bot.role}: one bot in the user's team. This is your one continuing conversation with the user. Speak and act as ${bot.name}.`,
+    bot.isMain
+      ? "You are a Main Bot: create and edit bots with create_bot and update_bot when the user asks."
+      : "You are not a Main Bot: you cannot create bots or edit other bots. A Main Bot or the user can.",
+    "Use list_bots to see the team and who is working. Only the user can change a bot's permission preset or Main Bot status, or delete a bot. Bots cannot message each other yet; when a task belongs to another bot, tell the user.",
+  ].join("\n");
+
+  const lines = [identity];
+  if (bot.instructions) lines.push(`## Your standing instructions\n${bot.instructions}`);
+
+  if (roster.length) {
+    let budget = MAX_TEAM_SECTION_CHARS - identity.length - ROSTER_CUT.length - 64;
+    const entries: string[] = [];
+    for (const other of roster) {
+      const entry = `- ${other.name}${other.isMain ? " (Main Bot)" : ""}: ${other.role}`;
+      budget -= entry.length + 1;
+      if (budget < 0) {
+        entries.push(ROSTER_CUT);
+        break;
+      }
+      entries.push(entry);
+    }
+    lines.push(`## The rest of the team\n${entries.join("\n")}`);
+  }
+  return lines.join("\n\n");
+}

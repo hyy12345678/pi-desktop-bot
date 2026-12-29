@@ -7,6 +7,7 @@ import { currentModeBundle, sessionSubagents } from "./mode-subagents";
 import { enabledModeSkillsOrNone } from "./mode-skills";
 import type { ModeCatalogService } from "./mode-catalog";
 import { legacyPtcResources } from "./legacy-ptc";
+import { teamContextForLaunch } from "../team/team-launch";
 import {
   capabilitiesFromModelConfig,
   clampThinkingLevel,
@@ -691,7 +692,9 @@ export function createSessionLaunchRuntime({
     const localExpertRoleNames = new Set(
       (expertPayload?.localSubagents ?? []).map((sub) => sub.name.trim().toLowerCase()),
     );
-    const subagents = expertPayload
+    const team = await teamContextForLaunch(runtimeState.host!, sessionId, session.team);
+    // A bot works with other bots, not with delegates.
+    const subagents = team ? [] : expertPayload
       ? [
           ...expertPayload.localSubagents,
           ...(expertPayload.inheritGlobalSubagents
@@ -781,6 +784,7 @@ export function createSessionLaunchRuntime({
         ],
         pluginSkills: [...pluginSkills, ...(expertPayload?.mainSkills ?? [])],
         ...(expertPayload ? { expert: expertPayload } : {}),
+        ...(team ? { team } : {}),
         contextStrategy: settings.contextStrategy,
         trustedExtensions: plugins
           .getAgentExtensions()

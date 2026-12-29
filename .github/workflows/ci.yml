@@ -201,6 +201,8 @@ jobs:
 
       - name: Run background completion Host/process E2E
         run: pnpm test:e2e:background-continuation
+      - name: Run bot team Host/process E2E
+        run: pnpm test:e2e:team-p1
 
       - name: Run async scheduling and report delivery Electron E2E
         env:

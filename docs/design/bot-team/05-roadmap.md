@@ -53,8 +53,8 @@ scopes exist.
 
 Delivered as separate pull requests: (a) host-core team domain and RPC
 (done), (b) runtime tools, identity section, launch wiring, and
-`e2e-team-p1`, (c) sidebar, bot header, details and settings, (d) prototype
-import and plugin retirement.
+`e2e-team-p1` (done), (c) sidebar, bot header, details and settings, (d) prototype
+import and plugin retirement. State: [progress.md](progress.md).
 
 **Scope**
 
@@ -62,9 +62,9 @@ import and plugin retirement.
   `team_settings`, empty `team_groups`), rights module, `team.*` RPC for
   bots, conversations, context, tools, settings, import; `SessionSummary.team`;
   refusal of `session.delete` for part sessions.
-- Runtime: `team/team-tools.ts` (`list_bots`, `create_bot`, `update_bot`,
-  `stop_bot`, `ask_user`) as core tools in team sessions; `team` system
-  section; Task tools off in team sessions.
+- Runtime: `team/team-tools.ts` (`list_bots`, `create_bot`, `update_bot`)
+  as core tools in team sessions; `team` system section; Task tools off in
+  team sessions. Questions to the user use the existing `asktool`.
 - Main: `team-ipc.ts`, `team-launch.ts` (teamContext at launch), status
   tracking for `list_bots`.
 - Renderer: `features/team/` store and sync, sidebar Team section, bot
@@ -103,7 +103,7 @@ merge conflicts in `session-launch.ts` and `runtime.ts` (one line each).
 
 ## P2 — Bot-to-bot work (L)
 
-**Scope**: `team_work` (team schema version 2); `delegate_work`, `ask_back`,
+**Scope**: `team_work` (team schema version 2); `stop_bot`; `delegate_work`, `ask_back`,
 `answer_work`, `cancel_work`, `note_bot`, `list_work`; delegation trees,
 cycle refusal, no-progress pause; work cards in both conversations; main
 `team-delivery.ts` on top of session collaboration.
