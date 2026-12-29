@@ -1,6 +1,6 @@
 # ADR bot-team-core: Persistent bot team built into the core
 
-- Status: Proposed
+- Status: Accepted (2026-12-29)
 - Date: 2026-12-28
 - Related: ADR 0237 (session orchestration stays in a plugin; workers
   cannot create workers), ADR 0239 (host-owned session collaboration

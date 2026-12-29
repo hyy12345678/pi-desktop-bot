@@ -1,0 +1,111 @@
+//! The persistent bot team (docs/design/bot-team/).
+//!
+//! host-core owns every team row and every rights check. A bot is a profile
+//! plus a chain of ordinary durable sessions ("parts") tagged in `team_parts`.
+//! The caller of a team tool is resolved from its session, never from the
+//! arguments the model sent.
+
+mod bots;
+mod context;
+pub mod migrations;
+mod models;
+mod parts;
+mod rights;
+#[cfg(test)]
+mod tests;
+mod tools;
+
+pub use bots::{Bot, BotPatch, NewBot};
+pub use context::context_for_session;
+pub use parts::{attach, ensure_deletable, is_part, open_conversation, TeamBinding};
+pub use rights::Actor;
+pub use tools::execute;
+
+use crate::db::Database;
+
+/// A refusal or failure with a stable code. The model sees only the message,
+/// so the message says what to do next.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("{code}: {message}")]
+pub struct TeamError {
+    pub code: &'static str,
+    pub message: String,
+}
+
+impl TeamError {
+    pub fn new(code: &'static str, message: impl Into<String>) -> Self {
+        Self {
+            code,
+            message: message.into(),
+        }
+    }
+
+    pub fn invalid(message: impl Into<String>) -> Self {
+        Self::new("TEAM_INVALID_ARGUMENT", message)
+    }
+
+    pub fn forbidden(message: impl Into<String>) -> Self {
+        Self::new("TEAM_FORBIDDEN", message)
+    }
+
+    pub fn not_found(message: impl Into<String>) -> Self {
+        Self::new("TEAM_NOT_FOUND", message)
+    }
+}
+
+impl From<anyhow::Error> for TeamError {
+    fn from(error: anyhow::Error) -> Self {
+        Self::new("INTERNAL", error.to_string())
+    }
+}
+
+impl From<rusqlite::Error> for TeamError {
+    fn from(error: rusqlite::Error) -> Self {
+        Self::new("INTERNAL", error.to_string())
+    }
+}
+
+pub type TeamResult<T> = Result<T, TeamError>;
+
+/// The bots, creating the first Main Bot when the team is empty.
+pub fn open(db: &Database) -> TeamResult<Vec<Bot>> {
+    migrations::require_available(db.conn())?;
+    bots::ensure_chief(db)?;
+    bots::list(db)
+}
+
+pub fn list_bots(db: &Database) -> TeamResult<Vec<Bot>> {
+    migrations::require_available(db.conn())?;
+    bots::list(db)
+}
+
+pub fn get_bot(db: &Database, id: &str) -> TeamResult<Bot> {
+    migrations::require_available(db.conn())?;
+    bots::get(db, id)
+}
+
+pub fn create_bot(
+    db: &Database,
+    secrets: &crate::secrets::SecretStore,
+    actor: &Actor,
+    input: NewBot,
+) -> TeamResult<Bot> {
+    migrations::require_available(db.conn())?;
+    bots::create(db, secrets, actor, input)
+}
+
+pub fn update_bot(
+    db: &Database,
+    secrets: &crate::secrets::SecretStore,
+    actor: &Actor,
+    id: &str,
+    patch: BotPatch,
+) -> TeamResult<Bot> {
+    migrations::require_available(db.conn())?;
+    bots::update(db, secrets, actor, id, patch)
+}
+
+pub fn delete_bot(db: &Database, actor: &Actor, id: &str) -> TeamResult<()> {
+    migrations::require_available(db.conn())?;
+    bots::delete(db, actor, id)
+}

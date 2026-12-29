@@ -51,6 +51,11 @@ scopes exist.
 
 ## P1 — Global team, bots, Chief, direct chat (XL)
 
+Delivered as separate pull requests: (a) host-core team domain and RPC
+(done), (b) runtime tools, identity section, launch wiring, and
+`e2e-team-p1`, (c) sidebar, bot header, details and settings, (d) prototype
+import and plugin retirement.
+
 **Scope**
 
 - Host-core: `team/` domain, team schema version 1 (`team_bots`, `team_parts`,

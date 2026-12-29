@@ -1549,6 +1549,11 @@ pub fn delete(
     if !deletable_session(db, plugin_id, &session_id, scope)? {
         return Err(not_found("session not found"));
     }
+    if crate::team::is_part(db, &session_id)? {
+        return Err(invalid(
+            "a team bot's conversation cannot be deleted by a plugin",
+        ));
+    }
     // Ownership predicate is scope-specific so `All` deletes are not filtered.
     let changed = if mode == "purge" {
         match scope {

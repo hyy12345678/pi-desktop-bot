@@ -1,0 +1,154 @@
+//! Team tools a bot calls. The caller comes from the session; arguments only
+//! name what to act on.
+
+use serde::de::DeserializeOwned;
+use serde::Deserialize;
+use serde_json::{json, Value};
+
+use super::bots::{self, Bot, BotPatch, NewBot};
+use super::context::bot_of_session;
+use super::rights::Actor;
+use super::{migrations, TeamError, TeamResult};
+use crate::db::Database;
+use crate::secrets::SecretStore;
+use crate::sessions;
+
+pub struct ToolOutcome {
+    pub result: Value,
+    /// The team changed and open windows should refresh.
+    pub changed: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct NoArguments {}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CreateArguments {
+    name: String,
+    role: String,
+    instructions: Option<String>,
+    model: Option<String>,
+    thinking: Option<String>,
+    folder: Option<String>,
+    section: Option<String>,
+}
+
+/// No preset, Main or private fields: a model cannot send them.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct UpdateArguments {
+    bot: Option<String>,
+    name: Option<String>,
+    role: Option<String>,
+    instructions: Option<String>,
+    model: Option<String>,
+    thinking: Option<String>,
+    folder: Option<String>,
+    section: Option<String>,
+}
+
+fn arguments<T: DeserializeOwned>(args: Value) -> TeamResult<T> {
+    serde_json::from_value(args).map_err(|error| TeamError::invalid(error.to_string()))
+}
+
+fn describe(db: &Database, bot: &Bot, caller: &str) -> TeamResult<Value> {
+    let working = match &bot.session_id {
+        Some(id) => sessions::session_has_running_turn(db, id)?,
+        None => false,
+    };
+    Ok(json!({
+        "name": bot.name,
+        "role": bot.role,
+        "main": bot.is_main,
+        "you": bot.id == caller,
+        "model": bot.model_key().unwrap_or_else(|| "app default".to_string()),
+        "folder": bot.project_path,
+        "section": bot.section,
+        "status": if working { "working" } else { "idle" },
+    }))
+}
+
+pub fn execute(
+    db: &Database,
+    secrets: &SecretStore,
+    session_id: &str,
+    tool: &str,
+    args: Value,
+) -> TeamResult<ToolOutcome> {
+    migrations::require_available(db.conn())?;
+    let caller = bot_of_session(db, session_id)?
+        .ok_or_else(|| TeamError::forbidden("Team tools work only in a bot's conversation."))?;
+    let actor = Actor::Bot(Box::new(caller.clone()));
+    match tool {
+        "list_bots" => {
+            let NoArguments {} = arguments(args)?;
+            let bots = bots::list(db)?
+                .iter()
+                .map(|bot| describe(db, bot, &caller.id))
+                .collect::<TeamResult<Vec<_>>>()?;
+            Ok(ToolOutcome {
+                result: json!({ "bots": bots }),
+                changed: false,
+            })
+        }
+        "create_bot" => {
+            let input: CreateArguments = arguments(args)?;
+            let bot = bots::create(
+                db,
+                secrets,
+                &actor,
+                NewBot {
+                    name: input.name,
+                    role: input.role,
+                    instructions: input.instructions,
+                    model: input.model,
+                    thinking_level: input.thinking,
+                    folder: input.folder,
+                    section: input.section,
+                    ..Default::default()
+                },
+            )?;
+            Ok(ToolOutcome {
+                result: json!({ "created": describe(db, &bot, &caller.id)? }),
+                changed: true,
+            })
+        }
+        "update_bot" => {
+            let input: UpdateArguments = arguments(args)?;
+            let target = match input.bot.as_deref().map(str::trim) {
+                Some(name) if !name.is_empty() => bots::get_by_name(db, name)?,
+                _ => caller.clone(),
+            };
+            // Its own turn is running, so "try again later" would loop forever.
+            if input.folder.is_some() && target.id == caller.id && caller.is_main {
+                return Err(TeamError::new(
+                    "TEAM_BUSY",
+                    "You cannot change your own working folder. Ask the user to change it.",
+                ));
+            }
+            let bot = bots::update(
+                db,
+                secrets,
+                &actor,
+                &target.id,
+                BotPatch {
+                    name: input.name,
+                    role: input.role,
+                    instructions: input.instructions,
+                    model: input.model,
+                    thinking_level: input.thinking,
+                    folder: input.folder,
+                    section: input.section,
+                    ..Default::default()
+                },
+            )?;
+            Ok(ToolOutcome {
+                result: json!({ "updated": describe(db, &bot, &caller.id)? }),
+                changed: true,
+            })
+        }
+        other => Err(TeamError::not_found(format!("unknown team tool: {other}"))),
+    }
+}

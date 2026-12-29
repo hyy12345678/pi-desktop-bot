@@ -488,4 +488,4 @@ git history.
 | plugin-submitted-references | [Reference receipts and tool attribution](plugin-submitted-references.md) | Proposed |
 | plugin-view-placement | [Move live views between windows](plugin-view-placement.md) | Proposed |
 | plugin-wide-split | [Transient wide split for editors](plugin-wide-split.md) | Proposed |
-| bot-team-core | [Persistent bot team built into the core](bot-team-core.md) | Proposed |
+| bot-team-core | [Persistent bot team built into the core](bot-team-core.md) | Accepted |
