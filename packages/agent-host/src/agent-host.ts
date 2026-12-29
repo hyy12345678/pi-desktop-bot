@@ -1036,6 +1036,12 @@ export class AgentHost {
     })));
   }
 
+  /** The session an open approval or input request belongs to. */
+  sessionOfRequest(id: string): string | undefined {
+    return this.approvals.get(id)?.sessionId ??
+      [...this.states.keys()].find((sessionId) => this.pendingInputRequests(sessionId).some((entry) => entry.input.id === id));
+  }
+
   /** Remove a collaboration delivery from both the live and durable queue. */
   async cancelSessionMessage(principal: Principal, sessionId: string, messageId: string): Promise<boolean> {
     this.requireRole(principal, "turn/cancel");
@@ -1158,6 +1164,11 @@ export class AgentHost {
       // Pre-v41 rows stay uncertain and require explicit removal.
       return record.steerAttempted === true && record.id === messageId;
     });
+  }
+
+  /** The active turn by this module's own id, as `turn/stop` expects it. */
+  activeTurnId(sessionId: string): string | undefined {
+    return findActiveTurn(this.states.get(sessionId))?.id;
   }
 
   /** The runtime id of a live turn, optionally limited to its admitting principal. */

@@ -618,6 +618,12 @@ session root as working directory and stream through `terminal.output`.
 | `session/deriveTitle` | controller | Apply the Host's deterministic first-prompt title to a still-untitled session; returns `{ updated }` and never overrides a rename |
 | `session/delete` | owner | Delete a session and its transcript on the Host |
 | `session/compact` | controller | Run a manual context checkpoint on the active session |
+| `project/catalog`, `session/catalog` | viewer | Paged, searchable lists of active or archived projects and sessions, with labels, flags and a revision |
+| `project/organize`, `session/organize` | controller | Apply one rename, pin or archive change against the revision the client saw; `CONFLICT` when it moved, `BUSY` when archiving running work |
+| `session/conversation`, `session/transcript` | viewer | The conversation as a page shows it, and its earlier messages by cursor |
+| `session/models` | viewer | Configured model choices for an idle session, with a revision |
+| `session/selectModel`, `session/selectThinking` | controller | Set the next turn's model or reasoning level against that revision while the session is idle |
+| `session/context` | viewer | Branch, changed files and checklist; a failed source sets `failed` |
 | `workspace/list` | viewer | List entries under the session root, bounded, honoring the Host ignore rules |
 | `workspace/read` | viewer | Read one bounded file under the session root; images as data URLs |
 | `workspace/diff` | viewer | Return the working-tree diff of the session root |
@@ -738,10 +744,12 @@ derive from it.
 |---|---|
 | `key` | Requires an idempotency key; the server core stores the parameter fingerprint and result |
 | `natural` | Repeating it has no further effect, as with `turn/stop` |
-| `none` | Reads and high-frequency input such as `terminal/input` |
+| `none` | Reads, high-frequency input such as `terminal/input`, and connection-bound operations such as `terminal/open` |
 
-The ledger is keyed by device, operation and key, and is bounded by count and
-age. A concurrent repeat waits for the first result, different parameters return
+A `key` operation accepts the common request `context` of §4.2 beside its own
+parameters; a client sends it only to a Host that returned `operations`. The
+ledger is keyed by device, operation and key, and is bounded by count (1,000)
+and age (24 hours). A concurrent repeat waits for the first result, different parameters return
 `IDEMPOTENCY_CONFLICT`, and a failure is not stored. The ledger is in memory:
 after a Host restart, visible as a new epoch, a client MUST NOT retry an
 unconfirmed mutation by itself and asks the user instead. `turn/start` keeps its
@@ -1014,7 +1022,8 @@ change MUST make the cursor invalid and cause `resync.required`, never silent
 loss.
 
 The window is an upper bound on what the Host keeps, not only on what it
-replays. A started Host expires events that left the age window on a periodic
+replays. When a cursor is more than 1,000 durable events behind, the Host answers
+`evicted` instead of a replay the subscriber could not hold. A started Host expires events that left the age window on a periodic
 sweep (at most every ten minutes), so an idle session does not keep a full
 window until its next event. Deleting a session releases its stream and turn
 records; if the same session id is used again, its stream starts a new epoch,
@@ -1145,13 +1154,14 @@ behaves alike and no second authenticated endpoint exists:
 
 1. `attachment/create` declares name, MIME type, size and SHA-256 and returns an
    attachment id.
-2. `attachment/append { id, offset, data }` sends base64 chunks of at most
+2. `attachment/append { attachmentId, offset, data }` sends base64 chunks of at most
    512 KiB raw. Chunks are ordered; repeating an accepted chunk with the same
    bytes succeeds, anything else at a wrong offset is rejected.
 3. `attachment/complete` triggers verification of size, hash and content type.
 
-Downloads use `blob/read { ref, offset, length }`. The Host issues `ref` for one
-principal; it is opaque, expires and is never a path.
+Downloads use `blob/read { ref, offset, length }`. `ref` is the content address
+(`attachments/<sha256>`) a transcript attachment carries; it is never a path.
+`turn/start` takes attachment ids in `input.attachments`.
 
 Upload targets MUST be single-purpose, size-bounded, short-lived, and scoped to
 one principal and session. A remote path, `file://` URL, or arbitrary URL MUST

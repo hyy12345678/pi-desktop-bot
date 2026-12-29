@@ -1952,6 +1952,71 @@
       }
     }
   },
+  "Device": {
+    "type": "object",
+    "required": [
+      "id",
+      "label",
+      "kind",
+      "roles",
+      "lastSeenAt",
+      "current"
+    ],
+    "properties": {
+      "id": {
+        "type": "string",
+        "minLength": 1
+      },
+      "label": {
+        "type": "string"
+      },
+      "kind": {
+        "anyOf": [
+          {
+            "type": "string",
+            "const": "browser"
+          },
+          {
+            "type": "string",
+            "const": "app"
+          },
+          {
+            "type": "string",
+            "const": "desktop"
+          }
+        ]
+      },
+      "roles": {
+        "type": "array",
+        "items": {
+          "anyOf": [
+            {
+              "type": "string",
+              "const": "viewer"
+            },
+            {
+              "type": "string",
+              "const": "controller"
+            },
+            {
+              "type": "string",
+              "const": "approver"
+            },
+            {
+              "type": "string",
+              "const": "owner"
+            }
+          ]
+        }
+      },
+      "lastSeenAt": {
+        "type": "string"
+      },
+      "current": {
+        "type": "boolean"
+      }
+    }
+  },
   "HostSummary": {
     "type": "object",
     "required": [
@@ -2921,6 +2986,170 @@
         }
       }
     },
+    "device/list": {
+      "role": "owner",
+      "idempotency": "none",
+      "params": {
+        "type": "object",
+        "properties": {}
+      },
+      "result": {
+        "type": "object",
+        "required": [
+          "devices"
+        ],
+        "properties": {
+          "devices": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "label",
+                "kind",
+                "roles",
+                "lastSeenAt",
+                "current"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "label": {
+                  "type": "string"
+                },
+                "kind": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "const": "browser"
+                    },
+                    {
+                      "type": "string",
+                      "const": "app"
+                    },
+                    {
+                      "type": "string",
+                      "const": "desktop"
+                    }
+                  ]
+                },
+                "roles": {
+                  "type": "array",
+                  "items": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "const": "viewer"
+                      },
+                      {
+                        "type": "string",
+                        "const": "controller"
+                      },
+                      {
+                        "type": "string",
+                        "const": "approver"
+                      },
+                      {
+                        "type": "string",
+                        "const": "owner"
+                      }
+                    ]
+                  }
+                },
+                "lastSeenAt": {
+                  "type": "string"
+                },
+                "current": {
+                  "type": "boolean"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "device/setRoles": {
+      "role": "owner",
+      "idempotency": "natural",
+      "params": {
+        "type": "object",
+        "required": [
+          "deviceId",
+          "roles"
+        ],
+        "properties": {
+          "deviceId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "const": "viewer"
+                },
+                {
+                  "type": "string",
+                  "const": "controller"
+                },
+                {
+                  "type": "string",
+                  "const": "approver"
+                },
+                {
+                  "type": "string",
+                  "const": "owner"
+                }
+              ]
+            },
+            "minItems": 1,
+            "maxItems": 4
+          }
+        }
+      },
+      "result": {
+        "type": "object",
+        "required": [
+          "ok"
+        ],
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "device/revoke": {
+      "role": "owner",
+      "idempotency": "natural",
+      "params": {
+        "type": "object",
+        "required": [
+          "deviceId"
+        ],
+        "properties": {
+          "deviceId": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "result": {
+        "type": "object",
+        "required": [
+          "revoked"
+        ],
+        "properties": {
+          "revoked": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
     "host/list": {
       "role": "authenticated",
       "idempotency": "none",
@@ -3775,6 +4004,297 @@
           }
         ]
       }
+    },
+    "project/catalog": {
+      "role": "viewer",
+      "idempotency": "none",
+      "params": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "archived": {
+            "type": "boolean"
+          },
+          "cursor": {
+            "type": "string",
+            "maxLength": 32
+          }
+        },
+        "additionalProperties": false
+      },
+      "result": {}
+    },
+    "project/organize": {
+      "role": "controller",
+      "idempotency": "key",
+      "params": {
+        "type": "object",
+        "required": [
+          "projectId",
+          "revision"
+        ],
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "revision": {
+            "type": "string",
+            "minLength": 1
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "pinned": {
+            "type": "boolean"
+          },
+          "archived": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "result": {
+        "type": "object",
+        "required": [
+          "ok"
+        ],
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "session/catalog": {
+      "role": "viewer",
+      "idempotency": "none",
+      "params": {
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "query": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "archived": {
+            "type": "boolean"
+          },
+          "cursor": {
+            "type": "string",
+            "maxLength": 32
+          }
+        },
+        "additionalProperties": false
+      },
+      "result": {}
+    },
+    "session/organize": {
+      "role": "controller",
+      "idempotency": "key",
+      "params": {
+        "type": "object",
+        "required": [
+          "sessionId",
+          "revision"
+        ],
+        "properties": {
+          "sessionId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "revision": {
+            "type": "string",
+            "minLength": 1
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "pinned": {
+            "type": "boolean"
+          },
+          "archived": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "result": {
+        "type": "object",
+        "required": [
+          "ok"
+        ],
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "session/conversation": {
+      "role": "viewer",
+      "idempotency": "none",
+      "params": {
+        "type": "object",
+        "required": [
+          "sessionId"
+        ],
+        "properties": {
+          "sessionId": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "result": {}
+    },
+    "session/transcript": {
+      "role": "viewer",
+      "idempotency": "none",
+      "params": {
+        "type": "object",
+        "required": [
+          "sessionId",
+          "cursor"
+        ],
+        "properties": {
+          "sessionId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "cursor": {
+            "type": "string",
+            "maxLength": 32
+          }
+        },
+        "additionalProperties": false
+      },
+      "result": {}
+    },
+    "session/models": {
+      "role": "viewer",
+      "idempotency": "none",
+      "params": {
+        "type": "object",
+        "required": [
+          "sessionId"
+        ],
+        "properties": {
+          "sessionId": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "result": {}
+    },
+    "session/selectModel": {
+      "role": "controller",
+      "idempotency": "key",
+      "params": {
+        "type": "object",
+        "required": [
+          "sessionId",
+          "providerId",
+          "modelId",
+          "revision"
+        ],
+        "properties": {
+          "sessionId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "providerId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "modelId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "revision": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "additionalProperties": false
+      },
+      "result": {
+        "type": "object",
+        "required": [
+          "ok"
+        ],
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "session/selectThinking": {
+      "role": "controller",
+      "idempotency": "key",
+      "params": {
+        "type": "object",
+        "required": [
+          "sessionId",
+          "level",
+          "revision"
+        ],
+        "properties": {
+          "sessionId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "level": {
+            "type": "string",
+            "minLength": 1
+          },
+          "revision": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "additionalProperties": false
+      },
+      "result": {
+        "type": "object",
+        "required": [
+          "ok"
+        ],
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "session/context": {
+      "role": "viewer",
+      "idempotency": "none",
+      "params": {
+        "type": "object",
+        "required": [
+          "sessionId"
+        ],
+        "properties": {
+          "sessionId": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "result": {}
     },
     "session/list": {
       "role": "viewer",
@@ -5947,7 +6467,11 @@
               },
               "attachments": {
                 "type": "array",
-                "items": {}
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "maxItems": 20
               },
               "sessionMessageId": {
                 "type": "string"
@@ -7118,8 +7642,7 @@
           },
           "sha256": {
             "type": "string",
-            "minLength": 64,
-            "maxLength": 64
+            "pattern": "^[0-9a-fA-F]{64}$"
           }
         }
       },
@@ -7189,6 +7712,45 @@
                 "type": "string"
               }
             }
+          }
+        }
+      }
+    },
+    "attachment/append": {
+      "role": "controller",
+      "idempotency": "none",
+      "params": {
+        "type": "object",
+        "required": [
+          "attachmentId",
+          "offset",
+          "data"
+        ],
+        "properties": {
+          "attachmentId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "data": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 699052
+          }
+        }
+      },
+      "result": {
+        "type": "object",
+        "required": [
+          "receivedBytes"
+        ],
+        "properties": {
+          "receivedBytes": {
+            "type": "integer",
+            "minimum": 0
           }
         }
       }
@@ -7278,6 +7840,53 @@
         }
       }
     },
+    "blob/read": {
+      "role": "viewer",
+      "idempotency": "none",
+      "params": {
+        "type": "object",
+        "required": [
+          "ref",
+          "offset",
+          "length"
+        ],
+        "properties": {
+          "ref": {
+            "type": "string",
+            "minLength": 1
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "length": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 524288
+          }
+        }
+      },
+      "result": {
+        "type": "object",
+        "required": [
+          "data",
+          "sizeBytes",
+          "eof"
+        ],
+        "properties": {
+          "data": {
+            "type": "string"
+          },
+          "sizeBytes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "eof": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
     "tools/advertise": {
       "role": "owner",
       "idempotency": "natural",
@@ -7312,7 +7921,7 @@
     },
     "terminal/open": {
       "role": "controller",
-      "idempotency": "key",
+      "idempotency": "none",
       "params": {
         "type": "object",
         "required": [
