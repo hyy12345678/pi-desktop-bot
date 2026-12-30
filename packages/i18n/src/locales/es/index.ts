@@ -1318,6 +1318,7 @@ export const es = {
     sidebarSessionTime: "Hora de sesión",
     sidebarModules: "Módulos de la barra lateral",
     sidebarModule: {
+      team: "Equipo",
       newTask: "Nueva tarea",
       scheduled: "Programadas",
       pluginMarket: "Mercado de plugins",

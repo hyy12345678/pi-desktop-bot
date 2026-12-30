@@ -761,3 +761,55 @@ async fn new_instructions_wait_for_the_user_even_in_auto_mode() {
     card(&mut notifications).await;
     again.abort();
 }
+
+#[tokio::test]
+async fn a_bot_conversation_stays_in_agent_mode() {
+    let data = tempfile::tempdir().unwrap();
+    let mut app = AppState::open(data.path()).unwrap();
+    app.handshook = true;
+    let state = Arc::new(Mutex::new(app));
+    let call = |method: &'static str, params: Value| {
+        handle_request(state.clone(), method, params, mpsc::unbounded_channel().0)
+    };
+    let opened = call("team.open", json!({})).await.unwrap();
+    let chief_id = opened["bots"][0]["id"].as_str().unwrap().to_string();
+    // The conversation is created lazily (PR #10 follow-up); open it first.
+    let bot = call("team.conversation.open", json!({ "botId": chief_id }))
+        .await
+        .unwrap()["sessionId"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let ordinary = call("session.create", json!({ "mode": "agent" }))
+        .await
+        .unwrap()["session"]["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+
+    for (method, params) in [
+        ("session.configure", json!({ "id": bot, "mode": "plan" })),
+        ("task.enterPlan", json!({ "sessionId": bot })),
+        (
+            "task.startGoal",
+            json!({ "sessionId": bot, "objective": "Ship it" }),
+        ),
+    ] {
+        let error = call(method, params).await.unwrap_err();
+        assert!(
+            error.message.contains("Agent mode"),
+            "{method}: {}",
+            error.message
+        );
+    }
+    // Changing the model keeps working, and ordinary sessions are unaffected.
+    call(
+        "session.configure",
+        json!({ "id": bot, "mode": "agent", "modelId": "m1" }),
+    )
+    .await
+    .unwrap();
+    call("task.enterPlan", json!({ "sessionId": ordinary }))
+        .await
+        .unwrap();
+}

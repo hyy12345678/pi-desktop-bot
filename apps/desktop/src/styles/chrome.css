@@ -784,6 +784,11 @@
  * keyboard semantics; it must paint and measure exactly like the plain title,
  * so every font/ink property is inherited and the ellipsis stays on the text.
  */
+/* A bot's role reads with its name, so the name must not take the free width. */
+.conversation-topbar .ct-title:has(+ .ct-bot-role) {
+  flex: 0 1 auto;
+}
+
 .conversation-topbar .ct-title-trigger {
   display: block;
   width: fit-content;

@@ -43,7 +43,13 @@ expected to conflict.
 | `packages/agent-runtime/src/{sidecar,system-transcript}.ts` | Pass `team` through; `team` in the section order | Same | P1 |
 | `packages/host-runtime/src/agent-sidecar.ts` | `team.tools.execute` in the host proxy allowlist | Tools reach host-core | P1 |
 | `apps/desktop/electron/main/runtime/session-launch.ts` | Add `teamContext`, drop delegates for a bot | Launch wiring | P1 |
-| `package.json`, `.github/workflows/ci.yml` | `test:e2e:team-p1` script and CI step | Gate the team end to end | P1 |
+| `package.json`, `.github/workflows/ci.yml` | `test:e2e:team-p1` / `test:e2e:team-ui` scripts and CI steps | Gate the team end to end | P1 |
+| `crates/host-core/src/{task_slot.rs,rpc/session_configuration.rs}` | `team::ensure_agent_mode` before Plan/Goal/mode changes | A bot conversation runs in Agent mode | P1c-2 |
+| `apps/desktop/electron/main/tray-sessions.ts` | The tray lists no team conversation | Same | P1c-2 |
+| `apps/desktop/src/features/chat/composer/{ComposerPlusMenu,ComposerToolbar}.tsx` | No Plan/Goal task or mode picker in a bot conversation | Same | P1c-2 |
+| `apps/desktop/src/features/scheduled/scheduled-target-session.ts`, `apps/desktop/src/lib/session-create.ts`, `apps/desktop/src/stores/slices/session-archive.ts` | Team conversations are no scheduled target, empty slot, or archive candidate | Same | P1c-2 |
+| `apps/desktop/src/components/ConversationTopbar.tsx`, `apps/desktop/src/styles/chrome.css` | A bot conversation is not renamed or moved here; its role reads beside the name | Same | P1c-2 |
+| `apps/desktop/test/sidebar-modules-visibility.test.mjs` | The `team` module's visibility selector | Same | P1c-2 |
 
 | `crates/host-core/src/permissions.rs`, `rpc/mod.rs` | `create_full_preview_request`; `team.tools.execute` has no request budget | An instruction approval shows all the text and waits for the user | P1 |
 | `packages/shared/src/rpc-timeouts.ts` | `team.tools.execute` has no transport timeout | Same | P1 |

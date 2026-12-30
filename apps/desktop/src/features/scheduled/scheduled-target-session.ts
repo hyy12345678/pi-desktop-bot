@@ -34,7 +34,7 @@ export function targetSessionCandidates(
   mode: string = "agent",
 ): SessionSummary[] {
   return sessions
-    .filter((session) => !session.scheduledRun && (!session.mode || session.mode === mode) && sessionMatchesWorkspace(session, workspacePath))
+    .filter((session) => !session.scheduledRun && !session.team && (!session.mode || session.mode === mode) && sessionMatchesWorkspace(session, workspacePath))
     .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
 }
 
@@ -66,7 +66,7 @@ export function resolveTargetSessionDisplay(
   if (task.workspacePath !== undefined && !sessionMatchesWorkspace(match, task.workspacePath)) {
     return { kind: "wrongWorkspace", sessionId: targetId, title };
   }
-  if (match.scheduledRun || (match.mode && task.mode && match.mode !== task.mode)) {
+  if (match.scheduledRun || match.team || (match.mode && task.mode && match.mode !== task.mode)) {
     return { kind: "fallback", sessionId: targetId, title };
   }
   return { kind: "matched", sessionId: targetId, title };

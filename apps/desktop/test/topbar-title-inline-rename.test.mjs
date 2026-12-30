@@ -130,7 +130,8 @@ test("inline rename wires the edit lifecycle through the store", async () => {
   );
 
   // The editor only exists for an editable session and cannot outlive it.
-  assert.match(source, /activeSession && !isRemoteSession\(activeSession\) && !activeSession\.scheduledRun/);
+  // A bot's conversation is renamed through the team, never here.
+  assert.match(source, /activeSession &&[\s\S]*?!isRemoteSession\(activeSession\)[\s\S]*?!activeSession\.scheduledRun[\s\S]*?!activeSession\.team/);
   assert.match(source, /canRename \? \([\s\S]*?className="ct-title-trigger"/);
   assert.match(source, /useEffect\(\(\) => \{\s*setEditingId\(null\);\s*\}, \[activeSessionId\]\)/);
   assert.match(source, /title=\{editing \? undefined : breadcrumbTitle\}/);

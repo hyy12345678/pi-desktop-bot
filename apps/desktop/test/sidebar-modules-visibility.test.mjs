@@ -86,6 +86,7 @@ test("settings sidebar modules hide and restore each sidebar module", async () =
       newTask: 'data-nav="new-task"',
       scheduled: 'data-nav="scheduled"',
       pluginMarket: 'data-nav="plugins"',
+      team: 'data-sidebar-section="team"',
       pinnedSessions: 'data-sidebar-session-section="pinned"',
       sessions: 'data-sidebar-session-section="temporary"',
       sessionSort: 'data-action="session-sort"',

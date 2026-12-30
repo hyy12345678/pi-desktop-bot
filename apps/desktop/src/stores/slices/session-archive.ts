@@ -18,9 +18,9 @@ export function selectAutoArchiveSessionIds(
   const cutoff = now - days * 86_400_000;
   const running = new Set(runningSessionIds);
   const ids = new Set<string>();
-  for (const { id, updatedAt, messageCount, scheduledRun } of state.sessions) {
+  for (const { id, updatedAt, messageCount, scheduledRun, team } of state.sessions) {
     const meta = state.sessionMeta[id];
-    if (!id || scheduledRun || !Number.isSafeInteger(messageCount) || messageCount <= 0 || meta?.archived || meta?.pinned) continue;
+    if (!id || scheduledRun || team || !Number.isSafeInteger(messageCount) || messageCount <= 0 || meta?.archived || meta?.pinned) continue;
     if (id === state.activeSessionId || id === state.selectingSessionId || running.has(id) || state.runningSessions[id]) continue;
     if (state.pendingPermissions[id]?.length || state.pendingAsks[id]?.length || state.queuedPrompts[id]?.length || state.pendingPlans[id]) continue;
     const activity = activityTime(updatedAt);

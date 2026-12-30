@@ -5,7 +5,7 @@ Every pull request that changes the bot team updates this file
 ([fork-workflow.md](fork-workflow.md) §8). The plan itself is in
 [05-roadmap.md](05-roadmap.md).
 
-Last updated: 2026-12-29.
+Last updated: 2026-12-30.
 
 ## Where things stand
 
@@ -14,7 +14,10 @@ bot its identity and team tools, Electron main wires both into a session
 launch, and a bot's change to standing instructions waits for the user. The
 sidebar now has a Team section that lists the bots, opens a bot's
 conversation, and shows that conversation's bot header; team sessions are
-excluded from Recent, Projects, and search.
+excluded from Recent, Projects, and search. A bot's conversation now runs in
+Agent mode only (host refuses Plan/Goal/mode changes), stays out of the tray,
+scheduled targets, empty-slot reuse and auto-archive, and the topbar neither
+renames nor moves it, showing its role instead.
 
 Next: P1c-3, the details panel, Team settings, and onboarding.
 
@@ -34,6 +37,7 @@ Next: P1c-3, the details panel, Team settings, and onboarding.
 | P1b | Team tools, `team` system section, launch wiring, `e2e-team-p1` | Done, #7 |
 | P1c-1 | Approval card for a bot's instruction changes | Done, #8 |
 | P1c-2 | Sidebar Team section, bot conversation and header; team sessions out of Recent and Projects | Done |
+| P1c-2b | A bot conversation is an Agent-mode-only surface: no Plan/Goal anywhere, no tray, no scheduled target, no empty-slot reuse, no auto-archive; topbar shows the role and neither renames nor moves it | Done |
 | P1c-3 | Details panel, Team settings, onboarding | Next |
 | P1d | Import from the plugin prototype; retire the plugin | Not started |
 
@@ -65,6 +69,7 @@ Next: P1c-3, the details panel, Team settings, and onboarding.
 | 2026-12-29 | #8 | P1c-1: instruction changes need the user's approval |
 | 2026-12-29 | #10 | P1c-2: sidebar Team section, bot conversation, header, list filtering |
 | 2026-12-30 | #10 | Chief conversation is created lazily on first open |
+| 2026-12-30 | #11 | P1c-2b: a bot conversation is an Agent-mode-only surface (host refusal, composer/tray/scheduled/slot/archive/topbar) |
 
 ## Decisions taken during implementation
 
@@ -77,6 +82,7 @@ Next: P1c-3, the details panel, Team settings, and onboarding.
 | 2026-12-29 | Bot conversations get no `Task` tools and no `EnterPlanMode` | D4, and team sessions run in Agent mode |
 | 2026-12-30 | `team.open` persists the Chief bot row but not a session row; the conversation starts on the first `team.conversation.open` | `team.open` runs during renderer startup, and an eagerly created chief session changed the raw `session.list` count for fresh profiles, breaking the empty-slot reuse invariant (US-UI-11) |
 | 2026-12-29 | A bot changing any existing bot's standing instructions raises an approval card, in every permission mode, with no "allow for session" (user decision) | Text from a web page or file must not make itself permanent in a system prompt |
+| 2026-12-30 | The uncommitted follow-up work found in the `feat/team-sidebar` worktree was re-landed on current `main` selectively: the Agent-mode lock and the surface exclusions were kept and adapted; its draft team store, sync, sidebar section and IPC (older shapes of what PR #10 landed) were dropped | Re-applying the draft versions would downgrade the reviewed PR #10 versions; only the main-missing behaviour is valuable |
 
 ## Open questions
 
@@ -86,7 +92,6 @@ Next: P1c-3, the details panel, Team settings, and onboarding.
 
 - Changing model or permission preset in the composer of a bot conversation
   is not written back to the profile (P1c).
-- The composer can still switch a bot conversation to Plan or Goal (P1c).
 - A bot can still rewrite a role or name without approval. Both are one line
   and appear in other bots' rosters.
 - The LAN web page shows an instruction approval as a generic tool card.
@@ -107,7 +112,12 @@ pnpm build:js
 pnpm --filter @pi-desktop/agent-runtime exec vitest run src/team
 node --test apps/desktop/test/team-*.test.mjs
 cargo build -p host-core --locked && pnpm test:e2e:team-p1
+pnpm test:e2e:team-ui
 ```
+
+`test:e2e:team-ui` runs the real desktop with a fixture model; on the macOS
+development machine it hits the Electron sandbox limit of
+[fork-workflow.md](fork-workflow.md) §7, so judge it by CI.
 
 Local-only test failures on the macOS development machine are listed in
 [fork-workflow.md](fork-workflow.md) §7.
