@@ -909,3 +909,187 @@ fn a_deleted_bot_comes_back_with_restore() {
     let error = restore_bot(&team.app.db, &bot_actor, &restored.id).unwrap_err();
     assert_eq!(error.code, "TEAM_FORBIDDEN");
 }
+
+// ---- plugin store import (02-architecture.md §10) --------------------------
+
+impl Team {
+    /// Write a plugin prototype store under one of its two plugin ids.
+    fn plugin_store(&self, plugin_id: &str, bots_json: &str) {
+        let dir = self.data.path().join("plugins/data").join(plugin_id);
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("bots.json"), bots_json).unwrap();
+    }
+
+    fn plain_session(&self) -> String {
+        sessions::create_session(&self.app.db, None, None, None, None, None)
+            .unwrap()
+            .id
+    }
+}
+
+fn record(session_id: &str, name: &str) -> String {
+    json!({
+        "id": format!("rec-{name}"),
+        "name": name,
+        "role": "Reviews diffs",
+        "persona": "Review with care.",
+        "ownerSessionId": "lead-1",
+        "sessionId": session_id,
+        "modelKey": "gone-provider/m1",
+        "thinkingLevel": "low",
+        "createdAt": "2026-01-01T00:00:00.000Z",
+        "updatedAt": "2026-01-01T00:00:00.000Z",
+    })
+    .to_string()
+}
+
+#[test]
+fn an_import_adopts_the_plugin_session_as_part_one() {
+    let team = team();
+    team.open(); // The card lives in the team section, so the team is open.
+    let adopted = team.plain_session();
+    let store = format!(
+        "{{\"version\":1,\"bots\":[{}]}}",
+        record(&adopted, "Reviewer")
+    );
+    team.plugin_store("local.pi-bot", &store);
+    let before =
+        std::fs::read_to_string(team.data.path().join("plugins/data/local.pi-bot/bots.json"))
+            .unwrap();
+
+    let report = import_pi_bot_store(&team.app.db, &team.app.secrets, team.data.path()).unwrap();
+    assert_eq!(report.imported.len(), 1);
+    assert_eq!(report.imported[0].name, "Reviewer");
+    assert!(report.skipped.is_empty());
+
+    // The existing session became part 1: same id, adopted profile, agent mode.
+    let bot = team.bot("Reviewer");
+    assert_eq!(bot.role, "Reviews diffs");
+    assert_eq!(bot.instructions, "Review with care.");
+    assert_eq!(bot.thinking_level.as_deref(), Some("low"));
+    // The plugin's model key is stale (no such provider); the bot falls back
+    // to the team default instead of failing the import.
+    assert!(bot.provider_id.is_none());
+    assert_eq!(bot.session_id.as_deref(), Some(adopted.as_str()));
+    let summary = team.summary(&adopted);
+    assert_eq!(summary.title, "Reviewer");
+    assert_eq!(summary.mode, "agent");
+    let binding = summary.team.unwrap();
+    assert_eq!(binding.bot_id, bot.id);
+    assert_eq!(binding.part, 1);
+
+    // Import never deletes or rewrites the plugin data (03-features §1.4).
+    let after =
+        std::fs::read_to_string(team.data.path().join("plugins/data/local.pi-bot/bots.json"))
+            .unwrap();
+    assert_eq!(before, after);
+
+    // One-time card semantics: the import settled it, and nothing is left.
+    let status = pi_bot_store_status(&team.app.db, team.data.path()).unwrap();
+    assert!(status.available);
+    assert_eq!(status.importable, 0);
+    assert!(status.dismissed);
+}
+
+#[test]
+fn a_re_import_skips_bound_sessions_and_the_lead_session_stays_ordinary() {
+    let team = team();
+    team.open(); // The card lives in the team section, so the team is open.
+    let session = team.plain_session();
+    let lead = team.plain_session();
+    let store = format!("{{\"version\":1,\"bots\":[{}]}}", record(&session, "Scout"));
+    team.plugin_store("io.github.hyy12345678.pi-bot", &store);
+
+    let status = pi_bot_store_status(&team.app.db, team.data.path()).unwrap();
+    assert_eq!(status.importable, 1);
+    assert!(!status.dismissed);
+
+    let first = import_pi_bot_store(&team.app.db, &team.app.secrets, team.data.path()).unwrap();
+    assert_eq!(
+        first.imported.len(),
+        1,
+        "the first import adopts the record"
+    );
+    // The lead session the plugin recorded is not a bot's conversation.
+    assert!(team.summary(&lead).team.is_none());
+
+    // The second plugin id's store is also read, and already-bound sessions
+    // are skipped instead of imported twice.
+    team.plugin_store("local.pi-bot", &store);
+    let report = import_pi_bot_store(&team.app.db, &team.app.secrets, team.data.path()).unwrap();
+    assert!(report.imported.is_empty());
+    // The same record now sits in both plugin dirs: the first is already a
+    // part, the second is a duplicate of the same session.
+    assert_eq!(report.skipped.len(), 2);
+    assert_eq!(report.skipped[0].reason, "already-imported");
+    assert_eq!(report.skipped[1].reason, "duplicate");
+    assert_eq!(report.skipped[0].name, "Scout");
+    assert_eq!(team.open().len(), 2); // Chief + Scout
+}
+
+#[test]
+fn an_import_skips_dead_sessions_name_clashes_and_duplicates() {
+    let team = team();
+    team.create("Reviewer"); // A live bot already holds the name.
+    let live = team.plain_session();
+    let dead = team.plain_session();
+    let odd = team.plain_session();
+    sessions::delete_session(&team.app.db, &dead).unwrap();
+    let store = format!(
+        "{{\"version\":1,\"bots\":[{},{},{},{},{},{}]}}",
+        record(&live, "Reviewer"),
+        record(&dead, "Ghost"),
+        record("s-never-existed", "Phantom"),
+        record(&live, "Echo"),
+        record(&live, "Echo2"),
+        json!({
+            "id": "rec-long", "name": "A name that is far too long for any bot to legally carry",
+            "role": "Reviews", "persona": "", "sessionId": odd,
+        }),
+    );
+    team.plugin_store("local.pi-bot", &store);
+
+    let report = import_pi_bot_store(&team.app.db, &team.app.secrets, team.data.path()).unwrap();
+    assert!(report.imported.is_empty());
+    let reasons: Vec<&str> = report.skipped.iter().map(|s| s.reason).collect();
+    assert_eq!(
+        reasons,
+        vec![
+            "name-taken",
+            "session-gone",
+            "session-gone",
+            "duplicate",
+            "duplicate",
+            "invalid"
+        ]
+    );
+
+    // Dismissal without importing also settles the one-time card. Skipped
+    // records keep their live, unbound sessions, so they stay countable, but
+    // the card itself never shows again.
+    dismiss_pi_bot_store(&team.app.db).unwrap();
+    let status = pi_bot_store_status(&team.app.db, team.data.path()).unwrap();
+    assert!(status.dismissed);
+    assert_eq!(status.importable, 2); // the `live` and `odd` sessions
+}
+
+#[test]
+fn an_import_binds_the_named_model_when_it_is_still_ready() {
+    let team = team();
+    let model = team.model_key();
+    let session = team.plain_session();
+    let store = format!(
+        "{{\"version\":1,\"bots\":[{}]}}",
+        json!({
+            "id": "rec-coder", "name": "Coder", "role": "Writes code",
+            "persona": "Write carefully.", "ownerSessionId": "lead-1",
+            "sessionId": session, "modelKey": model,
+        })
+    );
+    team.plugin_store("local.pi-bot", &store);
+    let report = import_pi_bot_store(&team.app.db, &team.app.secrets, team.data.path()).unwrap();
+    assert_eq!(report.imported.len(), 1);
+    let bot = team.bot("Coder");
+    assert_eq!(bot.model_key().as_deref(), Some(model.as_str()));
+    assert_eq!(team.summary(&session).model_id.as_deref(), Some("m1"));
+}

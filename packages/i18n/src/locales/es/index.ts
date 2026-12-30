@@ -3749,6 +3749,14 @@ sklm: {
     "detailsMissing": "Este bot ya no está en el equipo.",
     "detailsContext": "Contexto",
     "detailsEdit": "Editar en la configuración del equipo",
+    "onboardingNoModelTitle": "Aún no hay ningún modelo listo",
+    "onboardingNoModelBody": "Añade un proveedor con clave de API para que los bots puedan responder.",
+    "onboardingOpenModels": "Abrir Ajustes → Modelos",
+    "importTitle": "¿Importar tus equipos de PI Bot?",
+    "importBody": "Los bots del complemento PI Bot pueden unirse al equipo y conservan sus conversaciones.",
+    "importAction": "Importar",
+    "importLater": "Ahora no",
+    "importDone": "{{imported}} bot(s) importados; {{skipped}} omitidos.",
   },
 } satisfies EnglishCatalog;
 

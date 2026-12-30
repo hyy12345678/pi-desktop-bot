@@ -59,6 +59,8 @@ expected to conflict.
 | `packages/shared/src/keyboard-shortcuts.ts`, `apps/desktop/src/features/app/useAppShellRuntime.tsx`, `apps/desktop/src/components/Sidebar.tsx` | `openTeam` and `newBot` shortcuts and their dispatch; the sidebar reuses the team store's shared `openBot` | Same | P1c-3b |
 | `biome.json` | `apps/desktop/src/features/team/**` in the lint includes | The fork's team feature code joins the linter's scope | P1c-3b |
 
+| `packages/shared/src/{protocol.ts,racp/parity.ts,racp/parity.test.ts}` | Three `team/import/*` channels (`piBotStoreStatus`, `piBotStore`, `piBotStoreDismiss`); pending-channel cap 279 → 282 | Onboarding cards and the plugin store import (P1c-3c) | P1c-3c |
+
 | `crates/host-core/src/permissions.rs`, `rpc/mod.rs` | `create_full_preview_request`; `team.tools.execute` has no request budget | An instruction approval shows all the text and waits for the user | P1 |
 | `packages/shared/src/rpc-timeouts.ts` | `team.tools.execute` has no transport timeout | Same | P1 |
 | `apps/desktop/src/components/PermissionCard.tsx`, `apps/desktop/src/styles/messages.css` | Instruction-change presentation | Same | P1 |
@@ -70,7 +72,7 @@ expected to conflict.
 | `apps/desktop/src/components/{Sidebar.tsx,ChatSurface.tsx}` | Team section mount, bot conversation header mount | The user enters the team from the sidebar | P1c-2 |
 | `apps/desktop/src/features/app/useAppShellRuntime.tsx` | Start the roster sync after bootstrap | Keep the roster fresh | P1c-2 |
 | `apps/desktop/src/lib/session-origin.ts` | `isTeamSession`, `listableSessions` | Team conversations leave the ordinary lists | P1c-2 |
-| `apps/desktop/src/styles/sidebar-threads.css` | Team section, bot rows, header styles | Same | P1c-2 |
+| `apps/desktop/src/styles/sidebar-threads.css` | Team section, bot rows, header, onboarding card styles | Same | P1c-2, P1c-3c |
 | `packages/i18n/src/locales/*/index.ts` | `nav.team` and `team.*` strings | Same | P1c-2 |
 | `apps/desktop/test/session-origin-team.test.mjs` | Team-session filter regression test | Same | P1c-2 |
 

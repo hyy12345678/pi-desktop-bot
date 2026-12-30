@@ -27,8 +27,18 @@ its creator names none.
 The bot details panel is a work panel tab: the conversation header opens
 it, and it shows identity, model, folder, preset, Main flag, status, and
 the standing instructions, with the way into Team settings. "Open team"
-and "New bot" are registered keyboard shortcuts.Next: the P1c-3 remainder — the onboarding card and the plugin import
-card (`team.import.piBotStore`), which also opens P1d.
+and "New bot" are registered keyboard shortcuts.
+
+The team's onboarding lives in the sidebar section: while no model is ready
+(no enabled provider holds credentials) a card links to Settings → Models,
+and users with the PI Bot plugin prototype see a one-time import card.
+`team.import.piBotStore` reads both plugin stores, adopts each live bot's
+existing session as its conversation part 1, and leaves the store files
+untouched; lead sessions stay ordinary.
+
+Next: P1d — retire the plugin prototype (remove the shipped plugin, handle the
+`e2e-pi-bot` scripts, update the fork-delta D1 table), with acceptance #8's
+live check.
 
 ## Phases
 
@@ -49,7 +59,7 @@ card (`team.import.piBotStore`), which also opens P1d.
 | P1c-2b | A bot conversation is an Agent-mode-only surface: no Plan/Goal anywhere, no tray, no scheduled target, no empty-slot reuse, no auto-archive; topbar shows the role and neither renames nor moves it | Done |
 | P1c-3a | Team settings tab: roster + editor, restore, team default model (`team.settings.*`, `team.bot.restore/listDeleted`) | Done |
 | P1c-3b | Details panel (work panel tab), "Open team" / "New bot" shortcuts | Done |
-| P1c-3c | Onboarding card, plugin import card | Next |
+| P1c-3c | Onboarding card, plugin import card (`team.import.*`) | Done |
 | P1d | Import from the plugin prototype; retire the plugin | Not started |
 
 ## P1 acceptance ([05-roadmap.md](05-roadmap.md) §P1)
@@ -63,7 +73,7 @@ card (`team.import.piBotStore`), which also opens P1d.
 | 5 | `update_bot` with rights fields is rejected | Met | `team::tests`, `e2e-team-p1` |
 | 6 | Profile edits apply next turn; a folder change starts a new part | Met in host and runtime | `team::tests`, `e2e-team-p1` |
 | 7 | Team sessions never appear in Recent or Projects | Met in renderer | `session-origin-team.test.mjs`, `team-sidebar-section.test.mjs` |
-| 8 | Plugin store import binds existing bot sessions | Open | P1d |
+| 8 | Plugin store import binds existing bot sessions | Met in host and renderer | `team::tests`, `e2e-team-p1` (`TEAM-P1-plugin-import-binds-part-1`), `team-onboarding-cards.test.mjs`; P1d retires the plugin |
 | 9 | No "tool not found" for team tools | Met | `e2e-team-p1` |
 
 ## Log
@@ -83,6 +93,7 @@ card (`team.import.piBotStore`), which also opens P1d.
 | 2026-12-30 | #11 | P1c-2b: a bot conversation is an Agent-mode-only surface (host refusal, composer/tray/scheduled/slot/archive/topbar) |
 | 2026-12-30 | #12 | P1c-3a: Team settings tab with the bot editor, restore, and the team default model |
 | 2026-12-30 | #13 | P1c-3b: bot details work panel tab, conversation-header entry, Open team / New bot shortcuts |
+| 2026-12-30 | #14 | P1c-3c: onboarding cards and the plugin store import |
 
 ## Decisions taken during implementation
 

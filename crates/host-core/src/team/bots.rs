@@ -270,13 +270,28 @@ fn ensure_name_free(db: &Database, name: &str, except: Option<&str>) -> TeamResu
     Ok(())
 }
 
-pub(super) fn create(
+/// The checked fields of a `NewBot`, shared by creation and by the plugin store
+/// import, which adopts an existing session as the bot's first part.
+struct ValidatedBot {
+    name: String,
+    role: String,
+    instructions: String,
+    thinking: Option<String>,
+    section: Option<String>,
+    color: Option<String>,
+    model: Option<models::ModelRef>,
+    project_id: Option<i64>,
+    preset: String,
+    is_main: bool,
+}
+
+fn validate_new(
     db: &Database,
     secrets: &SecretStore,
     actor: &Actor,
-    input: NewBot,
-) -> TeamResult<Bot> {
-    rights::may_create(actor, &input, &main_names(db)?)?;
+    input: &NewBot,
+) -> TeamResult<ValidatedBot> {
+    rights::may_create(actor, input, &main_names(db)?)?;
     let name = line(&input.name, "name", MAX_NAME_CHARS)?;
     let role = line(&input.role, "role", MAX_ROLE_CHARS)?;
     let instructions = instructions(input.instructions.as_deref().unwrap_or_default())?;
@@ -311,7 +326,23 @@ pub(super) fn create(
         Some(mode) => permission_mode(mode)?,
         None => NEW_BOT_PERMISSION_MODE.to_string(),
     };
-    ensure_name_free(db, &name, None)?;
+    Ok(ValidatedBot {
+        name,
+        role,
+        instructions,
+        thinking,
+        section,
+        color,
+        model,
+        project_id,
+        preset,
+        is_main: input.is_main.unwrap_or(false),
+    })
+}
+
+/// Insert the bot row inside the caller's transaction and return its id.
+fn insert_validated(db: &Database, bot: &ValidatedBot) -> TeamResult<String> {
+    ensure_name_free(db, &bot.name, None)?;
     let live: i64 = db.conn().query_row(
         "SELECT COUNT(*) FROM team_bots WHERE deleted_at IS NULL",
         [],
@@ -323,32 +354,60 @@ pub(super) fn create(
             format!("The team already has {MAX_LIVE_BOTS} bots. Ask the user to remove one."),
         ));
     }
-
     let id = format!("bot_{}", &Uuid::new_v4().simple().to_string()[..12]);
     let now = now_ms();
-    let tx = db.conn().unchecked_transaction()?;
-    tx.execute(
+    db.conn().execute(
         "INSERT INTO team_bots (
             id, name, role, color, instructions, is_main, provider_id, model_id,
             thinking_level, permission_mode, project_id, sort_section, created_at, updated_at
          ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?13)",
         params![
             id,
-            name,
-            role,
-            color,
-            instructions,
-            input.is_main.unwrap_or(false),
-            model.as_ref().map(|model| model.provider_id.as_str()),
-            model.as_ref().map(|model| model.model_id.as_str()),
-            thinking,
-            preset,
-            project_id,
-            section,
+            bot.name,
+            bot.role,
+            bot.color,
+            bot.instructions,
+            bot.is_main,
+            bot.model.as_ref().map(|model| model.provider_id.as_str()),
+            bot.model.as_ref().map(|model| model.model_id.as_str()),
+            bot.thinking,
+            bot.preset,
+            bot.project_id,
+            bot.section,
             now,
         ],
     )?;
-    parts::start(db, &id)?;
+    Ok(id)
+}
+
+pub(super) fn create(
+    db: &Database,
+    secrets: &SecretStore,
+    actor: &Actor,
+    input: NewBot,
+) -> TeamResult<Bot> {
+    let bot = validate_new(db, secrets, actor, &input)?;
+    let tx = db.conn().unchecked_transaction()?;
+    let id = insert_validated(db, &bot)?;
+    parts::start(db, &id, None)?;
+    tx.commit()?;
+    get(db, &id)
+}
+
+/// Create a bot whose first conversation part is a session that already exists
+/// (the plugin store import). The session is adopted, not recreated, so its
+/// history stays; everything else follows `create`.
+pub(super) fn create_with_part_one(
+    db: &Database,
+    secrets: &SecretStore,
+    actor: &Actor,
+    input: NewBot,
+    session_id: &str,
+) -> TeamResult<Bot> {
+    let bot = validate_new(db, secrets, actor, &input)?;
+    let tx = db.conn().unchecked_transaction()?;
+    let id = insert_validated(db, &bot)?;
+    parts::start(db, &id, Some(session_id))?;
     tx.commit()?;
     get(db, &id)
 }

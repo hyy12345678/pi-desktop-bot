@@ -3719,6 +3719,14 @@ export const ptBR = {
     detailsMissing: "Este bot não está mais no time.",
     detailsContext: "Contexto",
     detailsEdit: "Editar nas configurações do time",
+    onboardingNoModelTitle: "Nenhum modelo pronto ainda",
+    onboardingNoModelBody: "Adicione um provedor com chave de API para que os bots possam responder.",
+    onboardingOpenModels: "Abrir Configurações → Modelos",
+    importTitle: "Importar suas equipes do PI Bot?",
+    importBody: "Os bots do plugin PI Bot podem entrar na equipe e mantêm suas conversas.",
+    importAction: "Importar",
+    importLater: "Agora não",
+    importDone: "{{imported}} bot(s) importado(s); {{skipped}} ignorado(s).",
   },
 } satisfies EnglishCatalog;
 

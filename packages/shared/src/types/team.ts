@@ -61,3 +61,41 @@ export type TeamContext = {
   };
   roster: Array<{ name: string; role: string; isMain: boolean }>;
 };
+
+/**
+ * What the onboarding's import card needs to know about the PI Bot plugin
+ * prototype store (docs/design/bot-team/03-features.md §1.4). Mirrors
+ * host-core's serde `PiBotStoreStatus` wire shape.
+ */
+export type PiBotStoreStatus = {
+  /** A plugin store file exists at all. */
+  available: boolean;
+  /** Records whose session is live and not yet a bot's part. */
+  importable: number;
+  /** The user imported or dismissed the card; it never shows again. */
+  dismissed: boolean;
+};
+
+/** One imported plugin bot. Mirrors host-core's serde `ImportedBot`. */
+export type ImportedPiBot = {
+  id: string;
+  name: string;
+};
+
+/** One record that was not imported. `reason` is a stable machine value. */
+export type SkippedPiBot = {
+  name: string;
+  reason:
+    | "duplicate"
+    | "already-imported"
+    | "session-gone"
+    | "name-taken"
+    | "invalid"
+    | "limit";
+};
+
+/** What `team.import.piBotStore` did. Mirrors host-core's serde report. */
+export type PiBotImportReport = {
+  imported: ImportedPiBot[];
+  skipped: SkippedPiBot[];
+};

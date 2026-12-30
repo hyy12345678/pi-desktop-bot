@@ -554,6 +554,9 @@ export const IPC = {
     teamConversationOpen: "pi-desktop/team/conversation/open",
     teamSettingsGet: "pi-desktop/team/settings/get",
     teamSettingsSet: "pi-desktop/team/settings/set",
+    teamImportPiBotStoreStatus: "pi-desktop/team/import/piBotStoreStatus",
+    teamImportPiBotStore: "pi-desktop/team/import/piBotStore",
+    teamImportPiBotStoreDismiss: "pi-desktop/team/import/piBotStoreDismiss",
   },
   event: {
     lanWebUiCatalogChanged: "pi-desktop/lan-webui/catalogChanged",

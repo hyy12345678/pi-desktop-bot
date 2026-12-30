@@ -4,7 +4,7 @@
  * operations come from the main window only, and host-core emits
  * `team.changed` which `runtime/host.ts` forwards to the renderer.
  */
-import { ErrorCodes, IPC, type TeamBot, type TeamSettings } from "@pi-desktop/shared";
+import { ErrorCodes, IPC, type PiBotImportReport, type PiBotStoreStatus, type TeamBot, type TeamSettings } from "@pi-desktop/shared";
 import type { HostProcess } from "../host-process";
 import type { IpcRegistrar } from "./types";
 
@@ -135,5 +135,22 @@ export function registerTeamIpc({ registrar, getHost }: TeamIpcDependencies): vo
     const host = requireHost(getHost);
     const botId = requireNonEmptyString(req?.botId, "botId");
     return host.call<{ sessionId: string }>("team.conversation.open", { botId });
+  });
+
+  registrar.handle(IPC.invoke.teamImportPiBotStoreStatus, async () => {
+    const host = requireHost(getHost);
+    return host.call<{ status: PiBotStoreStatus }>("team.import.piBotStoreStatus");
+  });
+
+  registrar.handleWithEvent(IPC.invoke.teamImportPiBotStore, async (event) => {
+    registrar.assertMainWindowSender(event);
+    const host = requireHost(getHost);
+    return host.call<{ report: PiBotImportReport }>("team.import.piBotStore");
+  });
+
+  registrar.handleWithEvent(IPC.invoke.teamImportPiBotStoreDismiss, async (event) => {
+    registrar.assertMainWindowSender(event);
+    const host = requireHost(getHost);
+    return host.call<{ ok: true }>("team.import.piBotStoreDismiss");
   });
 }

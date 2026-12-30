@@ -3789,6 +3789,14 @@ importConfirm: "가져온 확장은 에이전트 프로세스 안에서 에이�
     detailsMissing: "이 봇은 더 이상 팀에 없습니다.",
     detailsContext: "컨텍스트",
     detailsEdit: "팀 설정에서 편집",
+    onboardingNoModelTitle: "준비된 모델이 없습니다",
+    onboardingNoModelBody: "뵿이 답할 수 있도록 API 키가 있는 공급자를 추가하세요.",
+    onboardingOpenModels: "설정 → 모델 열기",
+    importTitle: "PI Bot 팀을 가져올까요?",
+    importBody: "PI Bot 플러길의 뵿이 팀에 합류하며 대화는 그대로 유지됩니다.",
+    importAction: "가져오기",
+    importLater: "나중에",
+    importDone: "뵿 {{imported}}개를 가져왔고 {{skipped}}개를 건너런습니다.",
   },
 } satisfies EnglishCatalog;
 

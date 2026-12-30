@@ -77,21 +77,36 @@ pub fn ensure_agent_mode(db: &Database, session_id: &str) -> TeamResult<()> {
     Ok(())
 }
 
-/// Create the next private part for a bot. The caller holds the transaction.
-pub(super) fn start(db: &Database, bot_id: &str) -> TeamResult<String> {
+/// Create the next private part for a bot, or adopt an existing session as a
+/// part (plugin store import). An adopted session keeps its history; it only
+/// moves to Agent mode, because a bot's conversation is Agent-mode-only.
+/// The caller holds the transaction.
+pub(super) fn start(db: &Database, bot_id: &str, adopt: Option<&str>) -> TeamResult<String> {
     let name: String = db.conn().query_row(
         "SELECT name FROM team_bots WHERE id = ?1",
         params![bot_id],
         |row| row.get(0),
     )?;
-    let session = sessions::create_session_with_options(
-        db,
-        sessions::SessionCreateOptions {
-            title: Some(name),
-            mode: Some("agent".to_string()),
-            ..Default::default()
-        },
-    )?;
+    let session_id = match adopt {
+        Some(session_id) => {
+            db.conn().execute(
+                "UPDATE sessions SET mode = 'agent' WHERE id = ?1",
+                params![session_id],
+            )?;
+            session_id.to_string()
+        }
+        None => {
+            sessions::create_session_with_options(
+                db,
+                sessions::SessionCreateOptions {
+                    title: Some(name),
+                    mode: Some("agent".to_string()),
+                    ..Default::default()
+                },
+            )?
+            .id
+        }
+    };
     let next: i64 = db.conn().query_row(
         "SELECT COALESCE(MAX(part_index), 0) + 1 FROM team_parts
          WHERE bot_id = ?1 AND group_id IS NULL",
@@ -101,10 +116,10 @@ pub(super) fn start(db: &Database, bot_id: &str) -> TeamResult<String> {
     db.conn().execute(
         "INSERT INTO team_parts (session_id, bot_id, part_index, state, created_at)
          VALUES (?1, ?2, ?3, 'active', ?4)",
-        params![session.id, bot_id, next, now_ms()],
+        params![session_id, bot_id, next, now_ms()],
     )?;
     apply_profile(db, bot_id)?;
-    Ok(session.id)
+    Ok(session_id)
 }
 
 /// Copy the profile onto every active part. A running turn keeps the settings
@@ -143,7 +158,7 @@ pub(super) fn move_to_folder(db: &Database, bot_id: &str) -> TeamResult<()> {
              WHERE bot_id = ?1 AND group_id IS NULL AND state = 'active'",
             params![bot_id],
         )?;
-        start(db, bot_id)?;
+        start(db, bot_id, None)?;
     }
     Ok(())
 }
@@ -189,7 +204,7 @@ pub fn open_conversation(db: &Database, bot_id: &str) -> TeamResult<String> {
          WHERE bot_id = ?1 AND group_id IS NULL AND state = 'active'",
         params![bot_id],
     )?;
-    let session_id = start(db, bot_id)?;
+    let session_id = start(db, bot_id, None)?;
     tx.commit()?;
     Ok(session_id)
 }

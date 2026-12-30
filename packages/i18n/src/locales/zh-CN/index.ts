@@ -3819,6 +3819,14 @@ sklm: {
     detailsMissing: "该机器人已不在团队中。",
     detailsContext: "上下文",
     detailsEdit: "在团队设置中编辑",
+    onboardingNoModelTitle: "还没有可用的模型",
+    onboardingNoModelBody: "请先添加带 API Key 的服务商，Bot 才能回答。",
+    onboardingOpenModels: "打开设置 → 模型",
+    importTitle: "导入你的 PI Bot 团队？",
+    importBody: "PI Bot 插件中的 Bot 可以加入团队，并保留各自的会话。",
+    importAction: "导入",
+    importLater: "暂不",
+    importDone: "已导入 {{imported}} 个 Bot，跳过 {{skipped}} 个。",
   },
 } satisfies EnglishCatalog;
 

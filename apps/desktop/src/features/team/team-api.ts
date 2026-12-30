@@ -2,7 +2,13 @@
  * Renderer API for the bot team. Thin wrappers over the `team:*` IPC surface
  * (apps/desktop/electron/main/ipc/team-ipc.ts); all rules live in host-core.
  */
-import { IPC, type TeamBot, type TeamSettings } from "@pi-desktop/shared";
+import {
+  IPC,
+  type PiBotImportReport,
+  type PiBotStoreStatus,
+  type TeamBot,
+  type TeamSettings,
+} from "@pi-desktop/shared";
 import { invoke } from "../../lib/api";
 
 export const teamApi = {
@@ -41,5 +47,19 @@ export const teamApi = {
     invoke<{ settings: TeamSettings }>(IPC.invoke.teamSettingsSet, patch).then(
       (res) => res.settings,
     ),
+
+  /** What the onboarding import card shows: plugin records left to import. */
+  piBotStoreStatus: () =>
+    invoke<{ status: PiBotStoreStatus }>(IPC.invoke.teamImportPiBotStoreStatus).then(
+      (res) => res.status,
+    ),
+
+  importPiBotStore: () =>
+    invoke<{ report: PiBotImportReport }>(IPC.invoke.teamImportPiBotStore).then(
+      (res) => res.report,
+    ),
+
+  dismissPiBotStore: () =>
+    invoke<{ ok: true }>(IPC.invoke.teamImportPiBotStoreDismiss).then((res) => res.ok),
 };
 

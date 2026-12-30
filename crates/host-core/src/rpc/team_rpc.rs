@@ -232,6 +232,23 @@ pub(super) async fn handle(
             let settings = team::set_settings(&st.db, &st.secrets, patch).map_err(error)?;
             (json!({ "settings": settings }), false)
         }
+        "team.import.piBotStoreStatus" => {
+            let NoParams {} = parse(params)?;
+            let status: team::PiBotStoreStatus =
+                team::pi_bot_store_status(&st.db, &st.data_dir).map_err(error)?;
+            (json!({ "status": status }), false)
+        }
+        "team.import.piBotStore" => {
+            let NoParams {} = parse(params)?;
+            let report: team::PiBotImportReport =
+                team::import_pi_bot_store(&st.db, &st.secrets, &st.data_dir).map_err(error)?;
+            (json!({ "report": report }), !report.imported.is_empty())
+        }
+        "team.import.piBotStoreDismiss" => {
+            let NoParams {} = parse(params)?;
+            team::dismiss_pi_bot_store(&st.db).map_err(error)?;
+            (json!({ "ok": true }), false)
+        }
         "team.conversation.open" => {
             let p: BotId = parse(params)?;
             let session_id = team::open_conversation(&st.db, &p.bot_id).map_err(error)?;

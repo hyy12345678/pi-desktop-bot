@@ -9,6 +9,7 @@ import { useTranslation } from "react-i18next";
 import type { TeamBot } from "@pi-desktop/shared";
 import { cx } from "../../components/ui";
 import { IconChevronDown } from "../../components/icons";
+import { TeamOnboardingCards } from "./TeamOnboardingCards";
 
 export function SidebarTeamSection({
   bots,
@@ -103,6 +104,9 @@ export function SidebarTeamSection({
               );
             })
           )}
+          {/* Onboarding hints below the roster: model readiness and the
+              one-time plugin import card (03-features §1.2, §1.4). */}
+          <TeamOnboardingCards />
         </div>
       )}
     </section>
