@@ -61,6 +61,7 @@ test("the team store recovers with the host and follows team changes", async () 
         if (failure) throw failure;
         return { bots };
       }
+      if (channel === "pi-desktop/team/bot/delete") return { ok: true };
       throw new Error(`unexpected channel ${channel}`);
     };
 
@@ -96,6 +97,22 @@ test("the team store recovers with the host and follows team changes", async () 
     listeners.get("pi-desktop/team/event/changed")();
     await settled();
     assert.equal(useTeamStore.getState().bots.length, 2);
+
+    // The sidebar's management entries route through the store: "+" and the
+    // row menu leave a one-shot editor request for the settings page.
+    useTeamStore.getState().openTeamEditor({ kind: "new" });
+    assert.deepEqual(useTeamStore.getState().pendingEditor, { kind: "new" });
+    useTeamStore.getState().openTeamEditor({ kind: "bot", botId: "bot_2" });
+    assert.deepEqual(useTeamStore.getState().pendingEditor, { kind: "bot", botId: "bot_2" });
+    useTeamStore.getState().clearPendingEditor();
+    assert.equal(useTeamStore.getState().pendingEditor, null);
+
+    // The context menu's delete goes through the same soft-delete RPC the
+    // settings page uses, then refreshes the roster.
+    await useTeamStore.getState().deleteBot("bot_2");
+    assert.ok(calls.includes("pi-desktop/team/bot/delete"), "delete RPC not forwarded");
+    assert.ok(calls.lastIndexOf("pi-desktop/team/bot/delete") < calls.lastIndexOf("pi-desktop/team/open"),
+      "the roster was not refreshed after the delete");
 
     stop();
     assert.equal(listeners.size, 0, "the team change listener is unsubscribed");

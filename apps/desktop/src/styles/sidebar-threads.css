@@ -682,6 +682,45 @@
   opacity: 0.55;
 }
 
+/* A row is a flex pair: the open button plus its hover-revealed menu
+   trigger, the same contract as a session row. */
+.sidebar-team-bot-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.sidebar-team-bot-row .sidebar-team-bot {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.sidebar-team-bot-more {
+  display: inline-flex;
+  width: 24px;
+  height: 24px;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-2xs);
+  color: var(--ds-text-muted);
+  opacity: 0;
+  /* The hidden control is not a pointer target until its row reveals it. */
+  pointer-events: none;
+  transition:
+    opacity var(--motion-duration-fast) var(--motion-ease-out),
+    background var(--motion-duration-fast) var(--motion-ease-out),
+    color var(--motion-duration-fast) var(--motion-ease-out);
+}
+
+.sidebar-team-bot-row:hover .sidebar-team-bot-more,
+.sidebar-team-bot-row:focus-within .sidebar-team-bot-more,
+.sidebar-team-bot-more[aria-expanded="true"] {
+  opacity: 1;
+  pointer-events: auto;
+}
+
 .sidebar-team-bot-color {
   width: 8px;
   height: 8px;

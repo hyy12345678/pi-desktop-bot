@@ -11,14 +11,13 @@ use std::path::Path;
 use rusqlite::params;
 use serde::{Deserialize, Serialize};
 
-use super::{bots, migrations, parts, Actor, NewBot, TeamResult};
+use super::{bots, migrations, parts, Actor, NewBot, TeamResult, KV_NS};
 use crate::db::Database;
 use crate::secrets::SecretStore;
 
 /// The prototype existed under two plugin ids; both stores are read.
 const PLUGIN_IDS: [&str; 2] = ["local.pi-bot", "io.github.hyy12345678.pi-bot"];
 const STORE_FILE: &str = "bots.json";
-const KV_NS: &str = "team";
 const KV_DISMISSED: &str = "import.piBotStore.dismissed";
 
 /// What the onboarding card needs to know about the plugin store.

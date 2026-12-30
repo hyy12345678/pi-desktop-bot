@@ -71,6 +71,7 @@ work cards; see 05-roadmap.md §P2).
 | P1c-3b | Details panel (work panel tab), "Open team" / "New bot" shortcuts | Done |
 | P1c-3c | Onboarding card, plugin import card (`team.import.*`) | Done |
 | P1d | Retire the plugin prototype (import landed in P1c-3c) | Done |
+| P1c-4 | Management completion: permanent lead (kv, refused delete/demote), sidebar "+" and row context menu, permanent delete of deleted bots (`team.bot.purge`) | Done |
 
 ## P1 acceptance ([05-roadmap.md](05-roadmap.md) §P1)
 
@@ -107,6 +108,7 @@ work cards; see 05-roadmap.md §P2).
 | 2026-12-30 | #15 | P1d: plugin prototype retired |
 | 2026-12-30 | — | P1 live checks passed: acceptance #1, #2, #8 Met (recorded without a code PR) |
 | 2026-12-30 | #17 | Team settings import entry: the persistent recovery path after dismissing the onboarding card |
+| 2026-12-30 | #18 | P1c-4 management completion: permanent lead (kv identity, refused delete/demote, editor lock), sidebar "+" and row context menu, permanent delete of deleted bots (`team.bot.purge`) |
 
 ## Decisions taken during implementation
 
@@ -122,6 +124,9 @@ work cards; see 05-roadmap.md §P2).
 | 2026-12-30 | A stale team default model (removed provider, missing credentials) falls back to the app default instead of failing `create_bot` | 03 §2.2 reserves `TEAM_MODEL_UNAVAILABLE` for a model the creator named explicitly; a stale stored default must not block team growth |
 | 2026-12-30 | P1c-3 splits: the settings tab first (P1c-3a), then the details panel and onboarding (P1c-3b) | The settings tab owns every user-only edit (§2.1) and needs its RPC surface; the panel and card read what it writes, and each PR stays reviewable |
 | 2026-12-30 | The uncommitted follow-up work found in the `feat/team-sidebar` worktree was re-landed on current `main` selectively: the Agent-mode lock and the surface exclusions were kept and adapted; its draft team store, sync, sidebar section and IPC (older shapes of what PR #10 landed) were dropped | Re-applying the draft versions would downgrade the reviewed PR #10 versions; only the main-missing behaviour is valuable |
+| 2026-12-30 | P1c-4 records and closes a P1c-2 scope omission: 03 §9 had always put the sidebar's "+" New bot entry in P1, but no P1c slice carried it and it was never marked deferred | Untracked plan items die silently; the ledger note keeps the gap auditable instead of rediscovering it in review |
+| 2026-12-30 | The lead is a kv-recorded identity (`team/leadBotId`), not a name convention and not a schema column | A name can be renamed; a column needs a schema bump P2 would have to carry anyway. Existing profiles adopt their first live Main Bot on the next `team.open`, so no migration runs |
+| 2026-12-30 | Permanent delete is only reachable from the Deleted list, as an armed second click, and cascades the bot's sessions and transcript files through the same cleanup `sessions::delete_session` uses | The two-step path keeps the reversible step always available; orphaning a purged bot's sessions would leak rows no surface can open |
 
 ## Open questions
 
