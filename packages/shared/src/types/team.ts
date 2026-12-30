@@ -8,6 +8,32 @@ export type SessionTeamBinding = {
   state: "active" | "archived";
 };
 
+/**
+ * A team bot as the renderer sees it. Mirrors host-core's serde `Bot` wire
+ * shape (crates/host-core/src/team/bots.rs, camelCase). Optional fields are
+ * absent when unset, matching `skip_serializing_if = "Option::is_none"`.
+ */
+export type TeamBot = {
+  id: string;
+  name: string;
+  role: string;
+  color?: string;
+  instructions: string;
+  isMain: boolean;
+  providerId?: string;
+  modelId?: string;
+  thinkingLevel?: string;
+  permissionMode: string;
+  projectPath?: string;
+  section?: string;
+  revision: number;
+  /** Id of the bot's current conversation session, when one exists. */
+  sessionId?: string;
+  /** Epoch milliseconds, as serialized by host-core. */
+  createdAt: number;
+  updatedAt: number;
+};
+
 /** Team tools offered in a bot's conversation. host-core resolves the caller. */
 export const TEAM_TOOL_NAMES = ["list_bots", "create_bot", "update_bot"] as const;
 export type TeamToolName = (typeof TEAM_TOOL_NAMES)[number];

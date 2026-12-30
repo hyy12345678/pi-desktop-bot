@@ -52,7 +52,10 @@ Desktop listener, and an authorization model for full control.
    is reversible organization.
 9. **Every IPC channel is classified.** `packages/shared` registers each channel
    as bound, client-local, desktop-shell only, retired or pending. A new
-   unclassified channel fails CI, and the pending list may only shrink.
+   unclassified channel fails CI. The pending list shrinks as channels gain
+   operations; it grows only when a classified feature lands ahead of its RACP
+   operations (first such raise: the seven `team/*` channels of ADR
+   bot-team-core, 268 → 275). Each raise cites the feature's ADR.
 
 ### Channels outside the protocol
 

@@ -22,13 +22,28 @@ export function isAutomationSession(
 }
 
 /**
+ * A team bot's conversation is entered from the sidebar's Team section, which
+ * owns it the way the Scheduled page owns automation transcripts. The binding
+ * is host-derived (`team` on the summary), so an archived conversation returns
+ * to the ordinary lists on its own.
+ */
+export function isTeamSession(
+  session: Pick<SessionSummary, "team"> | null | undefined,
+): boolean {
+  return session?.team != null;
+}
+
+/**
  * The conversations a session list may offer to enter. Automation transcripts
  * are entered from the Scheduled page — that task's run history reads them in
- * place — so the SessionList's groups, search's recents view, and the tray drop
- * them before they can be listed or switched to.
+ * place — and a bot's conversation is entered from the Team section, so the
+ * SessionList's groups, search's recents view, and the tray drop them before
+ * they can be listed or switched to.
  */
-export function listableSessions<T extends Pick<SessionSummary, "scheduledRun">>(
-  sessions: readonly T[],
-): T[] {
-  return sessions.filter((session) => !isAutomationSession(session));
+export function listableSessions<
+  T extends Pick<SessionSummary, "scheduledRun" | "team">,
+>(sessions: readonly T[]): T[] {
+  return sessions.filter(
+    (session) => !isAutomationSession(session) && !isTeamSession(session),
+  );
 }

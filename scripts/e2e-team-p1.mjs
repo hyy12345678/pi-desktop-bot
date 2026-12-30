@@ -157,12 +157,14 @@ try {
       assert.equal(opened.bots.length, 1);
       const chief = opened.bots[0];
       assert.equal(chief.name, "Chief");
+      // The chief conversation is created lazily, so open it before prompting.
+      const chiefSessionId = (await host.call("team.conversation.open", { botId: chief.id })).sessionId;
       record("TEAM-P1-chief-on-first-open");
 
       toolCalls.push({ name: "create_bot", args: {
         name: "Reviewer", role: "Reviews diffs", instructions: `Always name the file. ${RULE}`,
       } });
-      const creation = await prompt(chief.sessionId, "Create a reviewer bot.");
+      const creation = await prompt(chiefSessionId, "Create a reviewer bot.");
       const first = creation[0];
       assert.match(systemText(first), /You are Chief, Team lead/);
       for (const name of ["list_bots", "create_bot", "update_bot"]) assert.ok(toolNames(first).includes(name), name);

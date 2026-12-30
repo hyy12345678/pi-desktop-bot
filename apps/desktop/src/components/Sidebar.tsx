@@ -46,6 +46,9 @@ import { selectRecentSessions } from "../lib/sidebar-recent-sessions";
 import { useSidebarRecentSessionsLayout } from "../features/sessions/useSidebarRecentSessionsLayout";
 import { SidebarRecentSessionsSection } from "./SidebarRecentSessionsSection";
 import { listableSessions } from "../lib/session-origin";
+import { SidebarTeamSection } from "../features/team/SidebarTeamSection";
+import { useTeamStore } from "../features/team/team-store";
+import { teamApi } from "../features/team/team-api";
 import { sessionIsReusableEmpty } from "../lib/session-create";
 import {
   composerDropItems,
@@ -268,6 +271,7 @@ export function Sidebar({
   const showProjectsSection = moduleVisible("projects");
   const showNewProject = moduleVisible("newProject");
   const showProjectNewTask = moduleVisible("projectNewTask");
+  const showTeamSection = moduleVisible("team");
   const prefetchSession = useAppStore((s) => s.prefetchSession);
   const selectSession = useAppStore((s) => s.selectSession);
   const newSession = useAppStore((s) => s.newSession);
@@ -292,6 +296,8 @@ export function Sidebar({
   const setProjectSort = useAppStore((s) => s.setProjectSort);
   const reorderProjects = useAppStore((s) => s.reorderProjects);
   const showToast = useAppStore((s) => s.showToast);
+  const refreshSessions = useAppStore((s) => s.refreshSessions);
+  const teamBots = useTeamStore((s) => s.bots);
 
   const [sortOpen, setSortOpen] = useState(false);
   const [sessionMenu, setSessionMenu] = useState<string | null>(null);
@@ -1136,6 +1142,21 @@ export function Sidebar({
       });
     },
     [showToast],
+  );
+
+  // A bot row opens (or re-enters) that bot's conversation: host-core resolves
+  // the session, then the refreshed list promotes it and the user lands on it.
+  const openBotConversation = useCallback(
+    async (botId: string) => {
+      try {
+        const sessionId = await teamApi.openConversation(botId);
+        await refreshSessions();
+        selectSession(sessionId);
+      } catch (error) {
+        reportError(error);
+      }
+    },
+    [refreshSessions, selectSession, reportError],
   );
 
   const focusComposer = useCallback(() => {
@@ -2556,6 +2577,15 @@ export function Sidebar({
                 </TooltipButton>
               ) : null}
             </div>}
+          />
+        ) : null}
+
+        {showTeamSection ? (
+          <SidebarTeamSection
+            bots={teamBots}
+            activeSessionId={activeSessionId}
+            runningSessions={runningSessions}
+            onOpenBot={openBotConversation}
           />
         ) : null}
 

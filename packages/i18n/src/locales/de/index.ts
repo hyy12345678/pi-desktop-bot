@@ -275,6 +275,7 @@ export const de = {
     "noTemporarySessions": "Noch keine temporären Chats",
     "recentSessions": "Zuletzt",
     "noRecentSessions": "Noch keine letzten Sitzungen",
+    "team": "Team",
     "newChat": "Neuer Chat",
     "conversation": "Konversation",
     "toggleSidebar": "Seitenleiste umschalten",
@@ -3698,6 +3699,13 @@ sklm: {
     title: "PI-Desktop konnte nicht starten",
     body: "Die Oberfläche stürzte beim Start wiederholt ab, daher wurden die automatischen Versuche gestoppt. Der Protokollordner enthält Details; falls das Problem bestehen bleibt, teile uns die Protokolle bitte mit.",
     openLogs: "Protokollordner öffnen",
+  },
+  team: {
+    empty: "Noch keine Team-Bots",
+    statusIdle: "Inaktiv",
+    statusWorking: "Arbeitet",
+    defaultModel: "Standardmodell",
+    unknownBot: "Unbekannter Bot",
   },
 } satisfies EnglishCatalog;
 

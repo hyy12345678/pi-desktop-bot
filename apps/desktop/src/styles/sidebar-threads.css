@@ -635,3 +635,167 @@
     animation: none;
   }
 }
+
+/* Team section ¡ª one row per team bot; each row opens that bot's conversation.
+   It follows the standalone-sessions disclosure shape but is not resizable:
+   the roster is short and host-core owns its order. */
+
+.sidebar-team {
+  display: grid;
+  min-width: 0;
+  flex: 0 1 auto;
+  grid-template-rows: auto minmax(28px, auto);
+}
+
+.sidebar-team.is-collapsed {
+  min-height: 0;
+  flex: 0 0 auto;
+  grid-template-rows: auto;
+}
+
+.sidebar-team .sidebar-session-group-body.team {
+  overflow-x: hidden;
+  overflow-y: auto;
+  /* 2px below the section label, matching every label-to-content pair. */
+  padding: 2px 2px 0;
+}
+
+.sidebar-team-bot {
+  display: flex;
+  width: 100%;
+  min-height: 28px;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px 4px 6px;
+  border-radius: var(--radius-sm);
+  color: var(--ds-text-secondary);
+  transition: background var(--motion-duration-fast) var(--motion-ease-out), color var(--motion-duration-fast) var(--motion-ease-out);
+}
+
+.sidebar-team-bot:hover,
+.sidebar-team-bot.is-active {
+  background: var(--ds-bg-hover);
+  color: var(--ds-text-primary);
+}
+
+.sidebar-team-bot:disabled {
+  opacity: 0.55;
+}
+
+.sidebar-team-bot-color {
+  width: 8px;
+  height: 8px;
+  flex: 0 0 auto;
+  border-radius: var(--radius-round);
+}
+
+.sidebar-team-bot-name {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  font-size: var(--text-md);
+  line-height: var(--leading-row);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+}
+
+.sidebar-team-bot-state {
+  width: 6px;
+  height: 6px;
+  flex: 0 0 auto;
+  border-radius: var(--radius-round);
+  background: var(--ds-text-muted);
+}
+
+/* Working breathes like the project run pip; idle stays still. */
+.sidebar-team-bot-state.is-working {
+  background: var(--ds-warning);
+  animation: team-run-breathe 1.8s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sidebar-team-bot-state.is-working {
+    animation: none;
+  }
+}
+
+.sidebar-team-bot-state-label {
+  flex: 0 0 auto;
+  color: var(--ds-text-muted);
+  font-size: var(--text-sm);
+  line-height: var(--leading-row);
+  white-space: nowrap;
+}
+
+@keyframes team-run-breathe {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+
+/* Bot conversation header ¡ª sits at the top of a team-bound chat surface. */
+
+.bot-conversation-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 16px;
+  border-bottom: 1px solid var(--ds-border-subtle);
+  color: var(--ds-text-secondary);
+  font-size: var(--text-sm);
+}
+
+.bot-conversation-header-color {
+  width: 10px;
+  height: 10px;
+  flex: 0 0 auto;
+  border-radius: var(--radius-round);
+}
+
+.bot-conversation-header-name {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ds-text-primary);
+  font-weight: var(--font-weight-semibold);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bot-conversation-header-role {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ds-text-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bot-conversation-header-model {
+  margin-left: auto;
+  flex: 0 0 auto;
+  color: var(--ds-text-muted);
+  white-space: nowrap;
+}
+
+.bot-conversation-header-state {
+  width: 6px;
+  height: 6px;
+  flex: 0 0 auto;
+  border-radius: var(--radius-round);
+  background: var(--ds-text-muted);
+}
+
+.bot-conversation-header-state.is-working {
+  background: var(--ds-warning);
+  animation: team-run-breathe 1.8s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bot-conversation-header-state.is-working {
+    animation: none;
+  }
+}

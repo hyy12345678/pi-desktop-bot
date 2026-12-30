@@ -384,7 +384,7 @@ is **its own conversation surface backed by the ledger**.
 
 | Method | Phase | Purpose |
 | --- | --- | --- |
-| `team.open` | P1 | The bots; creates Chief when the team is empty |
+| `team.open` | P1 | The bots; creates Chief when the team is empty (Chief's conversation starts lazily on first `team.conversation.open`) |
 | `team.bot.list / get / create / update / delete` | P1 | Profile CRUD by the user, including Main and preset; delete is soft |
 | `team.bot.restore` | P1 | With the settings page |
 | `team.bot.setPrivate` | P6 | User-only |

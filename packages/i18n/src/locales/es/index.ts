@@ -275,6 +275,7 @@ export const es = {
     "noTemporarySessions": "Aún no hay chats temporales",
     "recentSessions": "Recientes",
     "noRecentSessions": "Aún no hay sesiones recientes",
+    "team": "Equipo",
     "newChat": "Nuevo chat",
     "conversation": "Conversación",
     "toggleSidebar": "Alternar barra lateral",
@@ -3695,6 +3696,13 @@ sklm: {
     title: "PI-Desktop no pudo iniciarse",
     body: "La interfaz fallaba repetidamente al iniciarse, así que se detuvieron los reintentos automáticos. La carpeta de registros contiene los detalles; si el problema continúa, compártenos los registros.",
     openLogs: "Abrir carpeta de registros",
+  },
+  team: {
+    empty: "Aún no hay bots de equipo",
+    statusIdle: "Inactivo",
+    statusWorking: "Trabajando",
+    defaultModel: "Modelo predeterminado",
+    unknownBot: "Bot desconocido",
   },
 } satisfies EnglishCatalog;
 

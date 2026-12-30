@@ -277,6 +277,7 @@ export const zhTW = {
     noTemporarySessions: "暫無臨時對話",
     recentSessions: "最近會話",
     noRecentSessions: "暫無最近會話",
+    team: "團隊",
     newChat: "新對話",
     conversation: "對話",
     toggleSidebar: "切換側邊欄",
@@ -3715,6 +3716,13 @@ sklm: {
     title: "PI-Desktop 無法啟動",
     body: "介面程序在啟動時反覆崩潰，已停止自動重試。記錄資料夾中有詳細資訊；若問題持續，請將記錄回報給我們。",
     openLogs: "開啟記錄資料夾",
+  },
+  team: {
+    empty: "暫無團隊機器人",
+    statusIdle: "閒置",
+    statusWorking: "工作中",
+    defaultModel: "預設模型",
+    unknownBot: "未知機器人",
   },
 } satisfies EnglishCatalog;
 

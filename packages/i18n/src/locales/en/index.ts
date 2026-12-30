@@ -282,6 +282,7 @@ export const en = {
     noTemporarySessions: "No temporary chats yet",
     recentSessions: "Recent",
     noRecentSessions: "No recent sessions yet",
+    team: "Team",
     newChat: "New chat",
     conversation: "Conversation",
     toggleSidebar: "Toggle sidebar",
@@ -3859,6 +3860,13 @@ importConfirm: "Imported extensions run inside the agent process with the same a
     title: "PI-Desktop could not start",
     body: "The interface kept crashing on startup, so automatic retries were stopped. The log folder has the details; if this keeps happening, please share the logs with us.",
     openLogs: "Open log folder",
+  },
+  team: {
+    empty: "No team bots yet",
+    statusIdle: "Idle",
+    statusWorking: "Working",
+    defaultModel: "Default model",
+    unknownBot: "Unknown bot",
   },
 } as const;
 

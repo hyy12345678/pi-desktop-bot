@@ -470,6 +470,11 @@ pub(super) fn delete(db: &Database, actor: &Actor, id: &str) -> TeamResult<()> {
 }
 
 /// A team that has no bot yet starts with its Main Bot.
+///
+/// Only the bot row is materialized here. The chief conversation part and
+/// its session are created lazily by `open_conversation` on the first user
+/// click (or by `bot::create` for non-chief bots), so a fresh profile does
+/// not gain a session row before the user opens any conversation.
 pub(super) fn ensure_chief(db: &Database) -> TeamResult<()> {
     let any: bool = db.conn().query_row(
         "SELECT EXISTS (SELECT 1 FROM team_bots WHERE deleted_at IS NULL)",
@@ -480,8 +485,7 @@ pub(super) fn ensure_chief(db: &Database) -> TeamResult<()> {
         return Ok(());
     }
     let id = format!("bot_{}", &Uuid::new_v4().simple().to_string()[..12]);
-    let tx = db.conn().unchecked_transaction()?;
-    tx.execute(
+    db.conn().execute(
         "INSERT INTO team_bots (
             id, name, role, instructions, is_main, permission_mode, created_at, updated_at
          ) VALUES (?1, ?2, ?3, ?4, 1, ?5, ?6, ?6)",
@@ -494,7 +498,5 @@ pub(super) fn ensure_chief(db: &Database) -> TeamResult<()> {
             now_ms(),
         ],
     )?;
-    parts::start(db, &id)?;
-    tx.commit()?;
     Ok(())
 }

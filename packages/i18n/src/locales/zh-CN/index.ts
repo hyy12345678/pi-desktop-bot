@@ -277,6 +277,7 @@ export const zhCN = {
     noTemporarySessions: "暂无临时对话",
     recentSessions: "最近会话",
     noRecentSessions: "暂无最近会话",
+    team: "团队",
     newChat: "新对话",
     conversation: "对话",
     toggleSidebar: "切换侧边栏",
@@ -3765,6 +3766,13 @@ sklm: {
     title: "PI-Desktop 无法启动",
     body: "界面进程在启动时反复崩溃，已停止自动重试。日志文件夹中有详细信息；若问题持续，请将日志反馈给我们。",
     openLogs: "打开日志文件夹",
+  },
+  team: {
+    empty: "暂无团队机器人",
+    statusIdle: "空闲",
+    statusWorking: "工作中",
+    defaultModel: "默认模型",
+    unknownBot: "未知机器人",
   },
 } satisfies EnglishCatalog;
 

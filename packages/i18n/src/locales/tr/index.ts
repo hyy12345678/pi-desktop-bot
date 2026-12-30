@@ -284,6 +284,7 @@ export const tr = {
     noTemporarySessions: "Henüz geçici sohbet yok",
     recentSessions: "Son oturumlar",
     noRecentSessions: "Henüz son oturum yok",
+    team: "Ekip",
     newChat: "Yeni sohbet",
     conversation: "Sohbet",
     toggleSidebar: "Kenar çubuğunu aç/kapat",
@@ -3729,6 +3730,13 @@ importConfirm: "İçe aktarılan uzantılar ajan sürecinde, ajanın kendi araç
     title: "PI-Desktop başlatılamadı",
     body: "Arayüz işlemi başlangıçta sürekli çöktüğü için otomatik yeniden denemeler durduruldu. Ayrıntılar günlük klasöründe; sorun sürerse lütfen günlükleri bizimle paylaşın.",
     openLogs: "Günlük klasörünü aç",
+  },
+  team: {
+    empty: "Henüz ekip botu yok",
+    statusIdle: "Boşta",
+    statusWorking: "Çalışıyor",
+    defaultModel: "Varsayılan model",
+    unknownBot: "Bilinmeyen bot",
   },
 } satisfies EnglishCatalog;
 

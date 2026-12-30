@@ -50,6 +50,16 @@ expected to conflict.
 | `apps/desktop/src/components/PermissionCard.tsx`, `apps/desktop/src/styles/messages.css` | Instruction-change presentation | Same | P1 |
 | `packages/i18n/src/locales/*/index.ts` | `permission.team*` strings | Same | P1 |
 
+| `apps/desktop/electron/main/{ipc/register.ts,runtime/host.ts}` | Register the `team.*` IPC routes and forward them to host-core | Renderer reaches the team | P1c-2 |
+| `packages/shared/src/{types/team.ts,protocol.ts,sidebar-modules.ts,types/settings.ts}` | Team wire types, `team.*` IPC contracts, `team` sidebar module id, `sidebarModules` setting | Same | P1c-2 |
+| `packages/shared/src/racp/parity.ts` | `team` in the RACP feature-parity list | Keep parity tests truthful | P1c-2 |
+| `apps/desktop/src/components/{Sidebar.tsx,ChatSurface.tsx}` | Team section mount, bot conversation header mount | The user enters the team from the sidebar | P1c-2 |
+| `apps/desktop/src/features/app/useAppShellRuntime.tsx` | Start the roster sync after bootstrap | Keep the roster fresh | P1c-2 |
+| `apps/desktop/src/lib/session-origin.ts` | `isTeamSession`, `listableSessions` | Team conversations leave the ordinary lists | P1c-2 |
+| `apps/desktop/src/styles/sidebar-threads.css` | Team section, bot rows, header styles | Same | P1c-2 |
+| `packages/i18n/src/locales/*/index.ts` | `nav.team` and `team.*` strings | Same | P1c-2 |
+| `apps/desktop/test/session-origin-team.test.mjs` | Team-session filter regression test | Same | P1c-2 |
+
 Planned edits (registration lines only), filled in when each phase lands:
 `apps/desktop/electron/main/index.ts`, `apps/desktop/electron/main/ipc/register.ts`,
 `packages/shared/src/protocol.ts`, `apps/desktop/src/stores/app-state.ts`,
@@ -78,7 +88,7 @@ Planned edits (registration lines only), filled in when each phase lands:
   `packages/shared/src/types/team.ts`
 - `packages/agent-runtime/src/team/`, `apps/desktop/electron/main/team/`,
   `apps/desktop/test/team-*.test.mjs`, `scripts/e2e-team-*.mjs`
-- `apps/desktop/src/features/team/`
+- `apps/desktop/src/features/team/`, `apps/desktop/electron/main/ipc/team-ipc.ts`
 
 ## Upstream sync routine (D3)
 

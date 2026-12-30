@@ -275,6 +275,7 @@ export const fr = {
     "noTemporarySessions": "Aucune discussion temporaire pour l'instant",
     "recentSessions": "Récents",
     "noRecentSessions": "Aucune session récente",
+    "team": "Équipe",
     "newChat": "Nouvelle discussion",
     "conversation": "Conversation",
     "toggleSidebar": "Basculer la barre latérale",
@@ -3696,6 +3697,13 @@ sklm: {
     title: "PI-Desktop n'a pas pu démarrer",
     body: "L'interface plantait de façon répétée au démarrage : les tentatives automatiques ont été arrêtées. Le dossier des journaux contient les détails ; si le problème persiste, partagez-les avec nous.",
     openLogs: "Ouvrir le dossier des journaux",
+  },
+  team: {
+    empty: "Aucun bot d'équipe pour le moment",
+    statusIdle: "Inactif",
+    statusWorking: "En travail",
+    defaultModel: "Modèle par défaut",
+    unknownBot: "Bot inconnu",
   },
 } satisfies EnglishCatalog;
 

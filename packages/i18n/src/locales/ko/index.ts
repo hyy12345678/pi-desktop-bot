@@ -284,6 +284,7 @@ export const ko = {
     noTemporarySessions: "임시 채팅이 아직 없습니다",
     recentSessions: "최근 세션",
     noRecentSessions: "최근 세션이 없습니다",
+    team: "팀",
     newChat: "새 채팅",
     conversation: "대화",
     toggleSidebar: "사이드바 전환",
@@ -3735,6 +3736,13 @@ importConfirm: "가져온 확장은 에이전트 프로세스 안에서 에이�
     title: "PI-Desktop를 시작할 수 없습니다",
     body: "인터페이스가 시작 시 반복해서 충돌하여 자동 재시도를 중지했습니다. 자세한 내용은 로그 폴더에 있습니다. 문제가 계속되면 로그를 공유해 주세요.",
     openLogs: "로그 폴더 열기",
+  },
+  team: {
+    empty: "아직 팀 봇이 없습니다",
+    statusIdle: "대기 중",
+    statusWorking: "작업 중",
+    defaultModel: "기본 모델",
+    unknownBot: "알 수 없는 봇",
   },
 } satisfies EnglishCatalog;
 
