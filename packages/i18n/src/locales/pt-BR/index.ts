@@ -3727,6 +3727,8 @@ export const ptBR = {
     importAction: "Importar",
     importLater: "Agora não",
     importDone: "{{imported}} bot(s) importado(s); {{skipped}} ignorado(s).",
+    importGroup: "Importar do plugin PI Bot",
+    importRowTitle: "{{count}} bot(s) do plugin PI Bot podem entrar na equipe",
   },
 } satisfies EnglishCatalog;
 

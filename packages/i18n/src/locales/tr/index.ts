@@ -3791,6 +3791,8 @@ importConfirm: "İçe aktarılan uzantılar ajan sürecinde, ajanın kendi araç
     importAction: "İçe aktar",
     importLater: "Şimdi değil",
     importDone: "{{imported}} bot içe aktarıldı; {{skipped}} atlandı.",
+    importGroup: "PI Bot eklentisinden içe aktar",
+    importRowTitle: "PI Bot eklentisindeki {{count}} bot takıma katılabilir",
   },
 } satisfies EnglishCatalog;
 

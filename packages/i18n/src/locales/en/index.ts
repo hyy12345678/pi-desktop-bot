@@ -3921,6 +3921,8 @@ importConfirm: "Imported extensions run inside the agent process with the same a
     importAction: "Import",
     importLater: "Not now",
     importDone: "Imported {{imported}} bot(s); skipped {{skipped}}.",
+    importGroup: "Import from the PI Bot plugin",
+    importRowTitle: "{{count}} bot(s) from the PI Bot plugin can join the team",
   },
 } as const;
 

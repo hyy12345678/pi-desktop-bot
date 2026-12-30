@@ -19,6 +19,9 @@
    working on; it can set up bots for you."
 4. Users with the plugin prototype installed see a one-time card: "Import
    your PI Bot teams?" (02 §10). Import never deletes the plugin data.
+   The card is a prompt, not the only path: Team settings shows the same
+   import whenever the plugin stores still hold live records, so
+   dismissing the card loses nothing.
 
 ## 2. Bots (P1)
 

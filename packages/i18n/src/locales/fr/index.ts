@@ -3758,6 +3758,8 @@ sklm: {
     "importAction": "Importer",
     "importLater": "Plus tard",
     "importDone": "{{imported}} bot(s) importé(s) ; {{skipped}} ignoré(s).",
+    "importGroup": "Importer depuis le plugin PI Bot",
+    "importRowTitle": "{{count}} bot(s) du plugin PI Bot peuvent rejoindre l'équipe",
   },
 } satisfies EnglishCatalog;
 

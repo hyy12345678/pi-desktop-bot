@@ -3827,6 +3827,8 @@ sklm: {
     importAction: "导入",
     importLater: "暂不",
     importDone: "已导入 {{imported}} 个 Bot，跳过 {{skipped}} 个。",
+    importGroup: "从 PI Bot 插件导入",
+    importRowTitle: "{{count}} 个 Bot 可以从 PI Bot 插件加入团队",
   },
 } satisfies EnglishCatalog;
 

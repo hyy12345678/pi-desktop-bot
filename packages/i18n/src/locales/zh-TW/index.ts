@@ -3777,6 +3777,8 @@ sklm: {
     importAction: "匯入",
     importLater: "暫不",
     importDone: "已匯入 {{imported}} 個 Bot，跳過 {{skipped}} 個。",
+    importGroup: "從 PI Bot 外掛匯入",
+    importRowTitle: "{{count}} 個 Bot 可以從 PI Bot 外掛加入團隊",
   },
 } satisfies EnglishCatalog;
 

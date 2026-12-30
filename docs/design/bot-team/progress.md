@@ -106,6 +106,7 @@ work cards; see 05-roadmap.md §P2).
 | 2026-12-30 | #14 | P1c-3c: onboarding cards and the plugin store import |
 | 2026-12-30 | #15 | P1d: plugin prototype retired |
 | 2026-12-30 | — | P1 live checks passed: acceptance #1, #2, #8 Met (recorded without a code PR) |
+| 2026-12-30 | #17 | Team settings import entry: the persistent recovery path after dismissing the onboarding card |
 
 ## Decisions taken during implementation
 
