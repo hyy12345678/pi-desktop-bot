@@ -476,6 +476,8 @@ export type AppState = {
   } | null;
   /** Open (or activate) the transcript tab of one delegated subagent. */
   openSubagentTab: (delegationId: string, agentName?: string) => void;
+  /** Open the bot details tab for one team bot (work panel). */
+  openTeamTab: (botId: string, botName?: string) => void;
   /** Abort one session's running turn, visible or not. */
   abortSession: (sessionId: string) => Promise<void>;
   openWorkPanel: () => void;

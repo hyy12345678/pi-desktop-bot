@@ -1713,6 +1713,8 @@ sklm: {
       "toggleSidebar": "Seitenleiste um-/ausblenden",
       "openWorkPanel": "Seitenpanel umschalten",
       "toggleSessionContext": "Sitzungskontext umschalten",
+      "openTeam": "Team öffnen",
+      "newBot": "Neuer Bot",
       "abort": "Aktive Aufgabe stoppen",
       "toggleWindow": "Fenster zeigen oder verbergen",
       "resetZoom": "Zoom zurücksetzen",
@@ -2706,7 +2708,8 @@ sklm: {
       "browser": "Browser",
       "file": "Dateien",
       "plugin": "Plugin-Ansicht",
-      "subagent": "Subagent"
+      "subagent": "Subagent",
+      "team": "Bot",
     },
     "pluginView": {
       "failed": "Diese Ansicht konnte nicht geladen werden. Laden Sie das Plugin neu und versuchen Sie es erneut."
@@ -3745,6 +3748,10 @@ sklm: {
     preset_ask: "Jedes Mal fragen",
     preset_accept_edits: "Bearbeitungen akzeptieren",
     preset_auto: "Automatisch",
+    "detailsTitle": "Bot-Details",
+    "detailsMissing": "Dieser Bot ist nicht mehr im Team.",
+    "detailsContext": "Kontext",
+    "detailsEdit": "In den Team-Einstellungen bearbeiten",
   },
 } satisfies EnglishCatalog;
 

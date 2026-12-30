@@ -1713,6 +1713,8 @@ sklm: {
       toggleSidebar: "Kenar çubuğunu aç/kapat",
       openWorkPanel: "Yan paneli aç/kapat",
       toggleSessionContext: "Oturum bağlamını aç/kapat",
+      openTeam: "Takımı aç",
+      newBot: "Yeni bot",
       abort: "Aktif görevi durdur",
       toggleWindow: "Pencereyi göster veya gizle",
       resetZoom: "Yakınlaştırmayı sıfırla",
@@ -2715,6 +2717,7 @@ sklm: {
       file: "Dosyalar",
       plugin: "Eklenti görünümü",
       subagent: "Alt ajan",
+      team: "Bot",
     },
     pluginView: {
       failed: "Bu görünüm yüklenemedi. Eklentiyi yeniden yükleyip deneyin.",
@@ -3776,6 +3779,10 @@ importConfirm: "İçe aktarılan uzantılar ajan sürecinde, ajanın kendi araç
     preset_ask: "Her seferinde sor",
     preset_accept_edits: "Düzenlemeleri kabul et",
     preset_auto: "Otomatik",
+    detailsTitle: "Bot ayrıntıları",
+    detailsMissing: "Bu bot artık takımda değil.",
+    detailsContext: "Bağlam",
+    detailsEdit: "Takım ayarlarında düzenle",
   },
 } satisfies EnglishCatalog;
 

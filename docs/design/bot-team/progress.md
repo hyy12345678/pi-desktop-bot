@@ -24,8 +24,11 @@ The Team settings destination is open: the bot roster with its editor
 list for soft-deleted bots, and the team default model a new bot gets when
 its creator names none.
 
-Next: the P1c-3 remainder — the bot details panel (work panel tab), the
-onboarding card, and the plugin import card.
+The bot details panel is a work panel tab: the conversation header opens
+it, and it shows identity, model, folder, preset, Main flag, status, and
+the standing instructions, with the way into Team settings. "Open team"
+and "New bot" are registered keyboard shortcuts.Next: the P1c-3 remainder — the onboarding card and the plugin import
+card (`team.import.piBotStore`), which also opens P1d.
 
 ## Phases
 
@@ -45,7 +48,8 @@ onboarding card, and the plugin import card.
 | P1c-2 | Sidebar Team section, bot conversation and header; team sessions out of Recent and Projects | Done |
 | P1c-2b | A bot conversation is an Agent-mode-only surface: no Plan/Goal anywhere, no tray, no scheduled target, no empty-slot reuse, no auto-archive; topbar shows the role and neither renames nor moves it | Done |
 | P1c-3a | Team settings tab: roster + editor, restore, team default model (`team.settings.*`, `team.bot.restore/listDeleted`) | Done |
-| P1c-3b | Details panel (work panel tab), onboarding card, plugin import card | Next |
+| P1c-3b | Details panel (work panel tab), "Open team" / "New bot" shortcuts | Done |
+| P1c-3c | Onboarding card, plugin import card | Next |
 | P1d | Import from the plugin prototype; retire the plugin | Not started |
 
 ## P1 acceptance ([05-roadmap.md](05-roadmap.md) §P1)
@@ -78,6 +82,7 @@ onboarding card, and the plugin import card.
 | 2026-12-30 | #10 | Chief conversation is created lazily on first open |
 | 2026-12-30 | #11 | P1c-2b: a bot conversation is an Agent-mode-only surface (host refusal, composer/tray/scheduled/slot/archive/topbar) |
 | 2026-12-30 | #12 | P1c-3a: Team settings tab with the bot editor, restore, and the team default model |
+| 2026-12-30 | #13 | P1c-3b: bot details work panel tab, conversation-header entry, Open team / New bot shortcuts |
 
 ## Decisions taken during implementation
 
@@ -109,6 +114,8 @@ onboarding card, and the plugin import card.
   the plugin is retired (P1d).
 - After a profile edit the old text stays in the transcript's first system
   message until the next compaction; the update is appended and labelled.
+- The details panel shows no context percentage yet: the per-part context
+  read arrives with the P4 context steward.
 - The Team section's run-state dot is the app store's `runningSessions`
   flag only (a minimal P1c-2 read of "the bot is producing a reply"), not a
   deeper per-bot busy signal.
@@ -124,6 +131,7 @@ node --test apps/desktop/test/team-*.test.mjs
 cargo build -p host-core --locked && pnpm test:e2e:team-p1
 pnpm test:e2e:team-ui
 node --test apps/desktop/test/team-settings-page.test.mjs
+node --test apps/desktop/test/team-details-panel.test.mjs
 ```
 
 `test:e2e:team-ui` runs the real desktop with a fixture model; on the macOS

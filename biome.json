@@ -10,6 +10,8 @@
 			"apps/desktop/src/features/plugins/**/*.tsx",
 			"apps/desktop/src/features/settings/**/*.ts",
 			"apps/desktop/src/features/settings/**/*.tsx",
+			"apps/desktop/src/features/team/**/*.ts",
+			"apps/desktop/src/features/team/**/*.tsx",
 			"apps/desktop/electron/main/runtime/session-launch.ts",
 			"apps/desktop/electron/main/ipc/workspace-ipc.ts",
 			"packages/shared/src/types/**/*.ts",

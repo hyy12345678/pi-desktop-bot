@@ -28,6 +28,7 @@ import { startModesSync } from "../modes/modes-sync";
 import { startGoalsSync } from "../goals/goals-sync";
 import { startExpertsSync } from "../experts/experts-sync";
 import { startTeamSync } from "../team/team-sync";
+import { useTeamStore } from "../team/team-store";
 import { playNotificationChime } from "../../lib/notification-sound";
 import {
   clampSidebarWidth,
@@ -959,11 +960,31 @@ export function useAppShellRuntime() {
           case "openCommandPalette":
             setSearchOpen(true);
             break;
+          case "newBot":
+            // Team settings owns creation; the page opens on its New bot.
+            useAppStore.getState().setSettingsTab("team");
+            break;
           case "openPluginLauncher":
             void api.togglePluginLauncher();
             break;
           case "toggleSidebar":
             toggleSidebar();
+            break;
+          case "openTeam": {
+            // The shortcut enters the team the way the sidebar does: Chief
+            // (the first Main Bot) opens its conversation.
+            const enter = (bots: readonly import("@pi-desktop/shared").TeamBot[]) => {
+              const chief = bots.find((bot) => bot.isMain) ?? bots[0];
+              if (chief) void useTeamStore.getState().openBot(chief.id);
+            };
+            const team = useTeamStore.getState();
+            if (team.loaded) enter(team.bots);
+            else void team.refreshBots().then(() => enter(useTeamStore.getState().bots));
+            break;
+          }
+          case "newBot":
+            // Team settings owns creation; the page opens on its New bot.
+            useAppStore.getState().setSettingsTab("team");
             break;
           case "openWorkPanel": {
             const p = useAppStore.getState().page;

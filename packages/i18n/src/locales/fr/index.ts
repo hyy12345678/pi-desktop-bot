@@ -1713,6 +1713,8 @@ sklm: {
       "toggleSidebar": "Basculer la barre latérale",
       "openWorkPanel": "Basculer le panneau latéral",
       "toggleSessionContext": "Basculer le contexte de session",
+      "openTeam": "Ouvrir l'équipe",
+      "newBot": "Nouveau bot",
       "abort": "Arrêter la tâche active",
       "toggleWindow": "Afficher ou masquer la fenêtre",
       "resetZoom": "Réinitialiser le zoom",
@@ -2706,7 +2708,8 @@ sklm: {
       "browser": "Navigateur",
       "file": "Fichiers",
       "plugin": "Vue du plugin",
-      "subagent": "Sous-agent"
+      "subagent": "Sous-agent",
+      "team": "Bot",
     },
     "pluginView": {
       "failed": "Cette vue n'a pas pu être chargée. Rechargez le plugin et réessayez."
@@ -3743,6 +3746,10 @@ sklm: {
     preset_ask: "Demander à chaque fois",
     preset_accept_edits: "Accepter les modifications",
     preset_auto: "Automatique",
+    "detailsTitle": "Détails du bot",
+    "detailsMissing": "Ce bot n'est plus dans l'équipe.",
+    "detailsContext": "Contexte",
+    "detailsEdit": "Modifier dans les réglages de l'équipe",
   },
 } satisfies EnglishCatalog;
 

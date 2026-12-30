@@ -1718,6 +1718,8 @@ sklm: {
       toggleSidebar: "사이드바 전환",
       openWorkPanel: "사이드 패널 전환",
       toggleSessionContext: "세션 컨텍스트 전환",
+      openTeam: "팀 열기",
+      newBot: "새 봇",
       abort: "활성 작업 중지",
       toggleWindow: "창 표시 또는 숨기기",
       resetZoom: "확대/축소 초기화",
@@ -2720,6 +2722,7 @@ sklm: {
       file: "파일",
       plugin: "플러그인 화면",
       subagent: "서브에이전트",
+      team: "봇",
     },
     pluginView: {
       failed: "이 화면을 불러올 수 없습니다. 플러그인을 새로 고친 후 다시 시도하세요.",
@@ -3782,6 +3785,10 @@ importConfirm: "가져온 확장은 에이전트 프로세스 안에서 에이�
     preset_ask: "매번 확인",
     preset_accept_edits: "편집 허용",
     preset_auto: "자동",
+    detailsTitle: "봇 정보",
+    detailsMissing: "이 봇은 더 이상 팀에 없습니다.",
+    detailsContext: "컨텍스트",
+    detailsEdit: "팀 설정에서 편집",
   },
 } satisfies EnglishCatalog;
 

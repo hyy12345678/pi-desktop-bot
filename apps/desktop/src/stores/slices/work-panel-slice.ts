@@ -22,6 +22,7 @@ import {
   replaceWorkPanelTabState,
   sanitizeWorkPanelTabsState,
   subagentWorkPanelTab,
+  teamWorkPanelTab,
   switchWorkPanelContextState,
   type WorkPanelContext,
   type WorkPanelTab,
@@ -146,6 +147,7 @@ export function createWorkPanelSlice({
 }: WorkPanelSliceDependencies): Pick<
   AppState,
   "openSubagentTab"
+  | "openTeamTab"
   | "openWorkPanel"
   | "toggleWorkPanel"
   | "acknowledgePluginViewOpen"
@@ -188,6 +190,11 @@ export function createWorkPanelSlice({
     const id = delegationId.trim();
     if (!id) return;
     get().openWorkPanelTab(subagentWorkPanelTab(id, agentName || undefined));
+  },
+  openTeamTab: (botId, botName) => {
+    const id = botId.trim();
+    if (!id) return;
+    get().openWorkPanelTab(teamWorkPanelTab(id, botName || undefined));
   },
 
   openWorkPanel: () => {

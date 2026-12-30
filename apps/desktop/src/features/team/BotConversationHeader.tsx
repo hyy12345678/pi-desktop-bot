@@ -7,7 +7,8 @@
 import { useTranslation } from "react-i18next";
 import { useAppStore } from "../../stores/app-store";
 import { useTeamStore } from "./team-store";
-import { cx } from "../../components/ui";
+import { cx, TooltipButton } from "../../components/ui";
+import { IconInfo } from "../../components/icons";
 
 export function BotConversationHeader({ sessionId }: { sessionId: string }) {
   const { t } = useTranslation();
@@ -15,6 +16,7 @@ export function BotConversationHeader({ sessionId }: { sessionId: string }) {
     state.sessions.find((candidate) => candidate.id === sessionId),
   );
   const running = useAppStore((state) => state.runningSessions[sessionId] === true);
+  const openTeamTab = useAppStore((state) => state.openTeamTab);
   const bot = useTeamStore((state) => state.botById(session?.team?.botId));
 
   const modelLabel = bot?.providerId
@@ -49,6 +51,15 @@ export function BotConversationHeader({ sessionId }: { sessionId: string }) {
       <span className="sr-only">
         {running ? t("team.statusWorking") : t("team.statusIdle")}
       </span>
+      <TooltipButton
+        type="button"
+        className="bot-conversation-header-details"
+        tooltip={t("team.detailsTitle")}
+        ariaLabel={t("team.detailsTitle")}
+        onClick={() => bot && openTeamTab(bot.id, bot.name)}
+      >
+        <IconInfo size={13} />
+      </TooltipButton>
     </header>
   );
 }

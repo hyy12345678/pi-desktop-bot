@@ -1702,6 +1702,8 @@ sklm: {
       toggleSidebar: "切換側邊欄",
       openWorkPanel: "切換側邊面板",
       toggleSessionContext: "切換工作階段內容",
+      openTeam: "開啟團隊",
+      newBot: "新增機器人",
       abort: "停止當前任務",
       toggleWindow: "喚出或隱藏視窗",
       resetZoom: "重置縮放",
@@ -2698,6 +2700,7 @@ sklm: {
       file: "檔案",
       plugin: "外掛檢視",
       subagent: "子智慧體",
+      team: "機器人",
     },
     pluginView: {
       failed: "無法載入該檢視。請重新載入外掛後重試。",
@@ -3762,6 +3765,10 @@ sklm: {
     preset_ask: "每次詢問",
     preset_accept_edits: "接受編輯",
     preset_auto: "自動",
+    detailsTitle: "機器人詳情",
+    detailsMissing: "該機器人已不在團隊中。",
+    detailsContext: "上下文",
+    detailsEdit: "在團隊設定中編輯",
   },
 } satisfies EnglishCatalog;
 
