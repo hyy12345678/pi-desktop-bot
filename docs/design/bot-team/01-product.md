@@ -93,7 +93,7 @@ and a local API.
 | --- | --- |
 | **Team** | The single, app-wide set of bots and groups. Not owned by a session or project. |
 | **Bot** | A long-lived identity: profile + private conversation + memory. |
-| **Main Bot** | A bot with team-management rights. At least one exists; the first is "Chief". |
+| **Main Bot** | A bot with team-management rights. At least one exists. The team's lead — the first "Chief", or the first Main Bot adopted for older profiles — is permanent: it can be neither deleted nor demoted. |
 | **Private conversation** | The bot's one-to-one chat with the user. One continuous conversation. |
 | **Part** | One durable host session inside a conversation. A conversation is a chain of parts; only the newest is active. |
 | **Handoff note** | Summary that starts a new part (P4). |

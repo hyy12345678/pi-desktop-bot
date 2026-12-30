@@ -108,6 +108,13 @@ export function registerTeamIpc({ registrar, getHost }: TeamIpcDependencies): vo
     return host.call<{ bot: TeamBot }>("team.bot.restore", { botId });
   });
 
+  registrar.handleWithEvent(IPC.invoke.teamBotPurge, async (event, req: { botId?: unknown }) => {
+    registrar.assertMainWindowSender(event);
+    const host = requireHost(getHost);
+    const botId = requireNonEmptyString(req?.botId, "botId");
+    return host.call<{ ok: true }>("team.bot.purge", { botId });
+  });
+
   registrar.handle(IPC.invoke.teamBotListDeleted, async () => {
     const host = requireHost(getHost);
     return host.call<{ bots: TeamBot[] }>("team.bot.listDeleted");

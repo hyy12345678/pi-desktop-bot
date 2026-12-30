@@ -35,6 +35,8 @@ export function TeamSettingsPage() {
   const { t } = useTranslation();
   const bots = useTeamStore((state) => state.bots);
   const refreshBots = useTeamStore((state) => state.refreshBots);
+  const pendingEditor = useTeamStore((state) => state.pendingEditor);
+  const clearPendingEditor = useTeamStore((state) => state.clearPendingEditor);
   const providers = useAppStore((state) => state.providers);
   const showToast = useAppStore((state) => state.showToast);
   const { options: projectOptions } = useAgentProjects();
@@ -87,6 +89,20 @@ export function TeamSettingsPage() {
     setEditor({ bot });
   };
 
+  // Another surface asked for the editor — the sidebar "+" or row context
+  // menu, or the New bot shortcut. Consumed once so it never opens twice;
+  // a stale target (the bot is gone) simply does not open the sheet.
+  useEffect(() => {
+    if (!pendingEditor) return;
+    clearPendingEditor();
+    if (pendingEditor.kind === "new") {
+      openEditor(null);
+      return;
+    }
+    const bot = bots.find((candidate) => candidate.id === pendingEditor.botId);
+    if (bot) openEditor(bot);
+  }, [pendingEditor, bots, clearPendingEditor]);
+
   const saveDraft = async (draft: BotDraft) => {
     if (!editor) return;
     setSaving(true);
@@ -131,6 +147,17 @@ export function TeamSettingsPage() {
     setMenuOpen(null);
     try {
       await teamApi.restoreBot(bot.id);
+      await refreshBots();
+      reload();
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : String(error), { variant: "error" });
+    }
+  };
+
+  const purgeBot = async (bot: TeamBot) => {
+    try {
+      await teamApi.purgeBot(bot.id);
+      setArmed(null);
       await refreshBots();
       reload();
     } catch (error) {
@@ -283,10 +310,27 @@ export function TeamSettingsPage() {
                 description={bot.role}
                 off
                 actions={
-                  <Button size="sm" onClick={() => void restoreBot(bot)}>
-                    <IconRefresh size={13} aria-hidden />
-                    {t("team.restore")}
-                  </Button>
+                  <>
+                    <Button size="sm" onClick={() => void restoreBot(bot)}>
+                      <IconRefresh size={13} aria-hidden />
+                      {t("team.restore")}
+                    </Button>
+                    {/* Irreversible: the armed state makes the second click
+                        the confirming one, the same contract as the roster's
+                        delete. */}
+                    <Button
+                      size="sm"
+                      onClick={() => {
+                        if (armed === bot.id) void purgeBot(bot);
+                        else setArmed(bot.id);
+                      }}
+                    >
+                      <IconTrash size={13} aria-hidden />
+                      {armed === bot.id
+                        ? t("team.purgeConfirm", { name: bot.name })
+                        : t("team.purge")}
+                    </Button>
+                  </>
                 }
               />
             ))}

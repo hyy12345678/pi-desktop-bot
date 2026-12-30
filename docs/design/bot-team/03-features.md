@@ -90,14 +90,23 @@ the work table: `idle`, `working`, `awaiting_approval`, `waiting_on:<bot>`,
 
 ### 2.6 Deleting and restoring
 
-- Only the user deletes a bot (Team settings, or the bot's details panel),
-  with a confirmation that names the bot.
+- Only the user deletes a bot (Team settings, the sidebar's row context
+  menu, or the bot's details panel), with a confirmation that names the bot.
 - Delete is soft: the bot leaves groups (admin role moves to a Main Bot, or
   the group is paused if none is a member), its work is cancelled, and its
   history stays readable in groups. "Restore" brings it back within the
   retention window; "Delete history" purges parts, memory, and ledger
   authorship (entries become "Deleted bot").
-- Chief cannot be deleted while it is the only Main Bot.
+- Deletion is a two-step path. The soft delete (no confirmation, reversible
+  from Team settings' Deleted list) is step one; "Delete permanently"
+  (armed confirmation) removes a deleted bot, its parts, and all its
+  conversation sessions with their transcripts — irreversible, and only
+  reachable from the Deleted list, so a live bot must be deleted first.
+- The lead is permanent. The team's first Chief — or, for profiles created
+  before the lead existed, the first live Main Bot, adopted on the next
+  team open — is recorded in the team kv store and can be neither deleted
+  nor demoted, so the team always has a working Main Bot. Its editor shows
+  the locked Main flag and its context menu offers no delete.
 
 ## 3. Roles and rights (P1, groups in P3)
 
@@ -366,11 +375,11 @@ i18n in 9 locales, shortcuts via `packages/shared/src/keyboard-shortcuts.ts`.
 
 | Surface | Phase | Content |
 | --- | --- | --- |
-| Sidebar → Team section | P1 | Bots (avatar, name, status dot), user-defined sections, collapsible; groups below (P3); "+" menu: New bot, New group |
+| Sidebar → Team section | P1 | Bots (avatar, name, status dot), user-defined sections, collapsible; groups below (P3); "+" opens Team settings on New bot; row context menu (hover "…" or right-click): Open, Edit (→ Team settings), soft Delete — none for the lead; "New group" joins the "+" menu in P3 |
 | Bot conversation | P1 | Existing chat surface with bot header, work cards (P2), part dividers (P4) |
 | Bot details (work panel tab) | P1 | Profile, model, folder, preset, Main flag, status, context %, memory (P4), work (P2) |
 | Group page | P3 | Ledger view, member strip with status, notice, @-autocomplete in the composer, Stop all, goal header (P5) |
-| Team settings tab | P1 | Bots list and editor (pattern: `AgentSubagentsPage` + `SubagentEditorSheet`), team default model, groups (P3), private releases (P6), import |
+| Team settings tab | P1 | Bots list and editor (pattern: `AgentSubagentsPage` + `SubagentEditorSheet`), Deleted list with Restore and Delete permanently, team default model, groups (P3), private releases (P6), import |
 | Approval and question cards | P1 | Existing approval UI; `ask_user` card |
 | Onboarding card | P1 | Model readiness, plugin import |
 

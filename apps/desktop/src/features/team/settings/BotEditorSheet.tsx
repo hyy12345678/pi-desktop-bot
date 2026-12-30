@@ -214,10 +214,18 @@ export function BotEditorSheet({
           <div className={cx("settings-row", "team-editor-main-row")}>
             <SettingsToggle
               checked={draft.isMain}
+              // The lead keeps its Main Bot status; host-core refuses the
+              // demote anyway, so the control states the rule instead of
+              // collecting a rejected patch.
+              disabled={editing?.isLead === true}
               label={t("team.editorMain")}
               onChange={() => set({ isMain: !draft.isMain })}
             />
-            <span className="settings-row-desc">{t("team.editorMainHint")}</span>
+            <span className="settings-row-desc">
+              {editing?.isLead === true
+                ? t("team.editorMainLeadHint")
+                : t("team.editorMainHint")}
+            </span>
           </div>
 
           {error ? (

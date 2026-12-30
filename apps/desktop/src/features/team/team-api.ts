@@ -37,6 +37,10 @@ export const teamApi = {
   restoreBot: (botId: string) =>
     invoke<{ bot: TeamBot }>(IPC.invoke.teamBotRestore, { botId }).then((res) => res.bot),
 
+  /** Irreversible: removes a deleted bot and all its conversations. */
+  purgeBot: (botId: string) =>
+    invoke<{ ok: true }>(IPC.invoke.teamBotPurge, { botId }).then((res) => res.ok),
+
   listDeletedBots: () =>
     invoke<{ bots: TeamBot[] }>(IPC.invoke.teamBotListDeleted).then((res) => res.bots ?? []),
 

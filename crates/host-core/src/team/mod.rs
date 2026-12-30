@@ -28,6 +28,10 @@ pub use parts::{
 };
 pub use rights::Actor;
 pub use settings::{SettingsPatch, TeamSettings};
+
+/// The team's kv namespace, shared by the store records the import reads and
+/// the lead bot's id.
+pub(super) const KV_NS: &str = "team";
 pub use tools::{ensure_unchanged, execute, instruction_change, InstructionChange};
 
 use crate::db::Database;
@@ -76,10 +80,10 @@ impl From<rusqlite::Error> for TeamError {
 
 pub type TeamResult<T> = Result<T, TeamError>;
 
-/// The bots, creating the first Main Bot when the team is empty.
+/// The bots, creating the lead (and with it the team) when the team is empty.
 pub fn open(db: &Database) -> TeamResult<Vec<Bot>> {
     migrations::require_available(db.conn())?;
-    bots::ensure_chief(db)?;
+    bots::ensure_lead(db)?;
     bots::list(db)
 }
 
@@ -122,6 +126,11 @@ pub fn delete_bot(db: &Database, actor: &Actor, id: &str) -> TeamResult<()> {
 pub fn restore_bot(db: &Database, actor: &Actor, id: &str) -> TeamResult<Bot> {
     migrations::require_available(db.conn())?;
     bots::restore(db, actor, id)
+}
+
+pub fn purge_bot(db: &Database, actor: &Actor, id: &str) -> TeamResult<()> {
+    migrations::require_available(db.conn())?;
+    bots::purge(db, actor, id)
 }
 
 pub fn list_deleted_bots(db: &Database) -> TeamResult<Vec<Bot>> {

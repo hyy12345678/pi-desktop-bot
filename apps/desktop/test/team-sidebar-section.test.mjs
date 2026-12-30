@@ -54,6 +54,19 @@ test("the team section lists every bot with per-bot run state", async () => {
   assert.ok(html.includes(catalogs.en.team.statusWorking));
 });
 
+test("the team section carries the main-surface management entries", async () => {
+  const { render } = await loadSection();
+  const html = render({ bots, runningSessions: {}, onOpenBot: () => {} });
+
+  // The toolbar "+" routes to Team settings' New bot.
+  assert.ok(html.includes('data-action="team-new-bot"'), "new bot entry missing");
+  assert.ok(html.includes(catalogs.en.team.addBot), "new bot label missing");
+  // Every row keeps a menu trigger alongside its open button.
+  const triggers = html.match(/data-action="team-bot-menu"/g) ?? [];
+  assert.equal(triggers.length, bots.length, "a row is missing its menu trigger");
+  assert.ok(html.includes(catalogs.en.team.moreActions), "menu trigger label missing");
+});
+
 test("the team section shows the empty state when the roster has no bots", async () => {
   const { render } = await loadSection();
   const html = render({ bots: [], runningSessions: {}, onOpenBot: () => {} });

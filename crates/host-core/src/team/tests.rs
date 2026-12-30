@@ -270,7 +270,25 @@ fn the_user_sets_rights_and_the_team_keeps_a_main_bot() {
             .permission_mode,
         "accept-edits"
     );
-    delete_bot(&team.app.db, &user, &chief.id).unwrap();
+    // The lead keeps its status even with another Main Bot on the team.
+    for result in [
+        update_bot(
+            &team.app.db,
+            &team.app.secrets,
+            &user,
+            &chief.id,
+            BotPatch {
+                is_main: Some(false),
+                ..Default::default()
+            },
+        )
+        .map(drop),
+        delete_bot(&team.app.db, &user, &chief.id),
+    ] {
+        assert_eq!(result.unwrap_err().code, "TEAM_FORBIDDEN");
+    }
+    // A second Main Bot is only protected while it is the last one.
+    delete_bot(&team.app.db, &user, &updated.id).unwrap();
 }
 
 #[test]
@@ -907,6 +925,88 @@ fn a_deleted_bot_comes_back_with_restore() {
     let bot_actor = Actor::Bot(Box::new(team.chief()));
     delete_bot(&team.app.db, &user, &restored.id).unwrap();
     let error = restore_bot(&team.app.db, &bot_actor, &restored.id).unwrap_err();
+    assert_eq!(error.code, "TEAM_FORBIDDEN");
+}
+
+#[test]
+fn the_lead_is_permanent_and_adopted_for_existing_teams() {
+    let team = team();
+    let chief = team.chief();
+    assert!(chief.is_lead, "the first Chief is the lead");
+    assert!(!team.create("Reviewer").is_lead, "only one bot is the lead");
+
+    // A profile from before the lead existed adopts its first Main Bot.
+    team.app
+        .db
+        .conn()
+        .execute(
+            "DELETE FROM kv WHERE ns = ?1 AND key = ?2",
+            params![KV_NS, "leadBotId"],
+        )
+        .unwrap();
+    let adopted = team.bot("Chief");
+    assert!(adopted.is_lead, "open() backfills the missing lead");
+}
+
+#[test]
+fn purging_is_the_irreversible_second_step() {
+    let team = team();
+    let reviewer = team.create("Reviewer");
+    let session_id = reviewer.session_id.clone().unwrap();
+    let user = Actor::User;
+
+    // A live bot cannot be purged: deletion is the reversible step.
+    let error = purge_bot(&team.app.db, &user, &reviewer.id).unwrap_err();
+    assert_eq!(error.code, "TEAM_FORBIDDEN");
+
+    delete_bot(&team.app.db, &user, &reviewer.id).unwrap();
+
+    // Only the user purges; a bot is refused by rights.
+    let bot_actor = Actor::Bot(Box::new(team.chief()));
+    let error = purge_bot(&team.app.db, &bot_actor, &reviewer.id).unwrap_err();
+    assert_eq!(error.code, "TEAM_FORBIDDEN");
+
+    // The purge removes the bot, its parts, and every conversation it had,
+    // rows and transcript files alike.
+    purge_bot(&team.app.db, &user, &reviewer.id).unwrap();
+    assert!(list_deleted_bots(&team.app.db).unwrap().is_empty());
+    let leftover: i64 = team
+        .app
+        .db
+        .conn()
+        .query_row(
+            "SELECT (SELECT COUNT(*) FROM sessions WHERE id = ?1)
+             + (SELECT COUNT(*) FROM team_parts WHERE bot_id = ?2)
+             + (SELECT COUNT(*) FROM team_bots WHERE id = ?2)",
+            params![session_id, reviewer.id],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(leftover, 0);
+    assert!(
+        !crate::transcripts::transcript_path(team.data.path(), &session_id)
+            .unwrap()
+            .exists()
+    );
+
+    // A purged bot is gone for good; even the id no longer restores.
+    let error = restore_bot(&team.app.db, &user, &reviewer.id).unwrap_err();
+    assert_eq!(error.code, "TEAM_NOT_FOUND");
+    let error = purge_bot(&team.app.db, &user, &reviewer.id).unwrap_err();
+    assert_eq!(error.code, "TEAM_NOT_FOUND");
+
+    // The lead is refused even in the deleted state only reachable by legacy
+    // data: it never becomes purgeable.
+    let chief = team.chief();
+    team.app
+        .db
+        .conn()
+        .execute(
+            "UPDATE team_bots SET deleted_at = 1 WHERE id = ?1",
+            params![chief.id],
+        )
+        .unwrap();
+    let error = purge_bot(&team.app.db, &user, &chief.id).unwrap_err();
     assert_eq!(error.code, "TEAM_FORBIDDEN");
 }
 

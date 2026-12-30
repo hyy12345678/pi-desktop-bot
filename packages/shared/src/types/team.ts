@@ -20,6 +20,12 @@ export type TeamBot = {
   color?: string;
   instructions: string;
   isMain: boolean;
+  /**
+   * True only for the team's lead (the Chief the team was created with, or
+   * the first Main Bot adopted for pre-lead profiles). The lead cannot be
+   * deleted or demoted, so the team always has a working lead.
+   */
+  isLead: boolean;
   providerId?: string;
   modelId?: string;
   thinkingLevel?: string;

@@ -26,11 +26,11 @@ await i18n.use(initReactI18next).init({ lng: "en", keySeparator: false,
   resources: { en: { translation: flattenCatalog(catalogs.en) } },
   interpolation: { escapeValue: false } });
 
-const chief = { id: "bot_1", name: "Chief", role: "Team lead", isMain: true,
+const chief = { id: "bot_1", name: "Chief", role: "Team lead", isMain: true, isLead: true,
   instructions: "Lead the team.", permissionMode: "inherit", revision: 1, createdAt: 1, updatedAt: 1 };
 useTeamStore.setState({ bots: [
   chief,
-  { ...chief, id: "bot_2", name: "Reviewer", role: "Reviews diffs", isMain: false,
+  { ...chief, id: "bot_2", name: "Reviewer", role: "Reviews diffs", isMain: false, isLead: false,
     providerId: "p1", modelId: "m1" },
 ], loaded: true });
 
@@ -44,11 +44,14 @@ window.piDesktop = {
     // lib/api's invoke unwraps the preload result shape { ok, data }.
     const reply = (data) => ({ ok: true, data });
     if (channel === IPC.invoke.teamBotListDeleted) {
-      return reply({ bots: [{ ...chief, id: "bot_3", name: "Old", role: "Retired", isMain: false }] });
+      return reply({ bots: [{ ...chief, id: "bot_3", name: "Old", role: "Retired", isMain: false, isLead: false }] });
     }
+    // The roster refresh echoes the store, so a save does not empty the page.
+    if (channel === IPC.invoke.teamOpen) return reply({ bots: useTeamStore.getState().bots });
     if (channel === IPC.invoke.teamSettingsGet) return reply({ settings: { defaultModel: "p1/m1" } });
     if (channel === IPC.invoke.teamSettingsSet) return reply({ settings: input });
     if (channel === IPC.invoke.teamBotRestore) return reply({ bot: { ...chief, id: "bot_3", name: "Old" } });
+    if (channel === IPC.invoke.teamBotPurge) return reply({ ok: true });
     if (channel === IPC.invoke.teamBotUpdate) return reply({ bot: { ...chief, role: input?.patch?.role } });
     if (channel === IPC.invoke.teamImportPiBotStoreStatus) {
       return reply({ status: { available: true, importable: piBotImportable, dismissed: true } });
@@ -108,11 +111,44 @@ window.teamSettingsProbe = async () => {
   if (update.patch.role !== "Reviews everything") throw new Error("role not in the patch: " + JSON.stringify(update.patch));
   if (!("permissionMode" in update.patch) || !("isMain" in update.patch)) throw new Error("user-only fields missing: " + JSON.stringify(update.patch));
 
+  // The lead's editor keeps its Main Bot status locked: the toggle is
+  // disabled and states the rule instead of collecting a rejected patch.
+  await until(() => !document.querySelector('[data-testid="bot-editor-name"]'), "editor still open after save");
+  const chiefRow = [...document.querySelectorAll(".agent-capability-row")]
+    .find((row) => row.textContent.includes("Chief"));
+  const chiefEdit = [...chiefRow.querySelectorAll("button")]
+    .find((node) => node.textContent.trim() === "Edit");
+  flushSync(() => { chiefEdit.click(); });
+  await until(() => document.querySelector('[data-testid="bot-editor-name"]'), "chief editor not open");
+  const mainToggle = document.querySelector(".team-editor-main-row [role=\"switch\"]");
+  if (!mainToggle || mainToggle.disabled !== true) throw new Error("lead main toggle not locked");
+  // The sheet is portaled to documentElement, not body: read the row itself.
+  const mainRow = document.querySelector(".team-editor-main-row");
+  if (!mainRow?.textContent.includes("The team lead keeps its Main Bot status.")) {
+    throw new Error("lead hint missing: " + mainRow?.textContent);
+  }
+  flushSync(() => { button("Cancel").click(); });
+
   // Restore forwards the deleted bot's id.
   const restore = [...document.querySelectorAll("button")].find((node) => node.textContent.includes("Restore"));
   if (!restore) throw new Error("restore button missing");
   flushSync(() => { restore.click(); });
   await until(() => invoked(IPC.invoke.teamBotRestore).length === 1, "restore not sent");
+
+  // The permanent delete is the irreversible second step: the first click
+  // arms the confirmation, the second forwards the purge.
+  const purgeLabel = catalogs.en.team.purge;
+  const purgeConfirm = catalogs.en.team.purgeConfirm.replace("{{name}}", "Old");
+  const purgeButton = () => [...document.querySelectorAll("button")]
+    .find((node) => node.textContent.trim() === purgeLabel || node.textContent.trim() === purgeConfirm);
+  if (!purgeButton()) throw new Error("purge button missing");
+  flushSync(() => { purgeButton().click(); });
+  if (purgeButton().textContent.trim() !== purgeConfirm) throw new Error("purge did not arm: " + purgeButton().textContent);
+  flushSync(() => { purgeButton().click(); });
+  await until(() => invoked(IPC.invoke.teamBotPurge).length === 1, "purge not sent");
+  if (invoked(IPC.invoke.teamBotPurge)[0].input.botId !== "bot_3") {
+    throw new Error("wrong bot purged: " + JSON.stringify(invoked(IPC.invoke.teamBotPurge)[0]));
+  }
 
   // The import row is the persistent path: it shows even though the
   // onboarding card was dismissed, and settles after importing.
@@ -132,6 +168,19 @@ window.teamSettingsProbe = async () => {
   if (!useAppStore.getState().toasts.some((toast) => toast.message.includes("Imported 1"))) {
     throw new Error("import toast missing: " + JSON.stringify(useAppStore.getState().toasts));
   }
+
+  // A request from another surface (the sidebar's "+" or row menu) opens the
+  // editor on the requested bot, once; a stale id opens nothing.
+  useTeamStore.setState({ pendingEditor: { kind: "bot", botId: "bot_2" } });
+  await until(() => document.querySelector('[data-testid="bot-editor-name"]'), "pending editor did not open");
+  if (document.querySelector('[data-testid="bot-editor-name"]').value !== "Reviewer") {
+    throw new Error("pending editor opened the wrong bot: " + document.querySelector('[data-testid="bot-editor-name"]').value);
+  }
+  if (useTeamStore.getState().pendingEditor !== null) throw new Error("pending request not consumed");
+  flushSync(() => { button("Cancel").click(); });
+  useTeamStore.setState({ pendingEditor: { kind: "bot", botId: "bot_gone" } });
+  await frame();
+  if (document.querySelector('[data-testid="bot-editor-name"]')) throw new Error("stale target opened an editor");
 
   flushSync(() => rootNode.unmount());
   return { passed: true };

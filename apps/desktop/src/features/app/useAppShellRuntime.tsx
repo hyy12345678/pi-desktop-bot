@@ -961,8 +961,9 @@ export function useAppShellRuntime() {
             setSearchOpen(true);
             break;
           case "newBot":
-            // Team settings owns creation; the page opens on its New bot.
-            useAppStore.getState().setSettingsTab("team");
+            // Team settings owns creation; the sidebar's "+", the row menu
+            // and this shortcut all land on its New bot editor.
+            useTeamStore.getState().openTeamEditor({ kind: "new" });
             break;
           case "openPluginLauncher":
             void api.togglePluginLauncher();
@@ -982,10 +983,6 @@ export function useAppShellRuntime() {
             else void team.refreshBots().then(() => enter(useTeamStore.getState().bots));
             break;
           }
-          case "newBot":
-            // Team settings owns creation; the page opens on its New bot.
-            useAppStore.getState().setSettingsTab("team");
-            break;
           case "openWorkPanel": {
             const p = useAppStore.getState().page;
             if (p !== "plugins" && p !== "scheduled" && p !== "pluginView") {

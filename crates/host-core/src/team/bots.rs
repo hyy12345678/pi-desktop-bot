@@ -24,6 +24,8 @@ const NEW_BOT_PERMISSION_MODE: &str = "ask";
 pub(super) const CHIEF_NAME: &str = "Chief";
 const CHIEF_ROLE: &str = "Team lead";
 const CHIEF_INSTRUCTIONS: &str = "You lead the user's bot team. Create and adjust bots when the user asks. Keep each bot focused on one job and give it clear standing instructions. When asked about the team, report what each bot is for and what it is doing.";
+/// The kv key holding the lead bot's id, under the team namespace.
+pub(super) const KV_LEAD: &str = "leadBotId";
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -34,6 +36,10 @@ pub struct Bot {
     pub color: Option<String>,
     pub instructions: String,
     pub is_main: bool,
+    /// True only for the team's lead: the Chief that `ensure_lead` created or
+    /// adopted. The lead cannot be deleted or demoted, so the team always has
+    /// a working Main Bot.
+    pub is_lead: bool,
     pub provider_id: Option<String>,
     pub model_id: Option<String>,
     pub thinking_level: Option<String>,
@@ -111,6 +117,7 @@ fn from_row(row: &Row<'_>) -> rusqlite::Result<Bot> {
         color: row.get(3)?,
         instructions: row.get(4)?,
         is_main: row.get(5)?,
+        is_lead: false,
         provider_id: row.get(6)?,
         model_id: row.get(7)?,
         thinking_level: row.get(8)?,
@@ -130,16 +137,37 @@ pub(super) fn list(db: &Database) -> TeamResult<Vec<Bot>> {
     let bots = stmt
         .query_map([], from_row)?
         .collect::<rusqlite::Result<Vec<_>>>()?;
+    mark_lead(db, bots)
+}
+
+/// The lead's id, or None while no team exists yet.
+pub(super) fn lead_id(db: &Database) -> TeamResult<Option<String>> {
+    Ok(db
+        .kv_get(super::KV_NS, KV_LEAD)
+        .ok()
+        .flatten()
+        .and_then(|value| value.as_str().map(str::to_string)))
+}
+
+/// Stamp `is_lead` on every read path. The kv read is one cheap lookup.
+fn mark_lead(db: &Database, mut bots: Vec<Bot>) -> TeamResult<Vec<Bot>> {
+    let lead = lead_id(db)?;
+    if let Some(lead) = lead {
+        for bot in &mut bots {
+            bot.is_lead = bot.id == lead;
+        }
+    }
     Ok(bots)
 }
 
 pub(super) fn find(db: &Database, id: &str) -> TeamResult<Option<Bot>> {
     let sql = format!("{BOT_SELECT} AND b.id = ?1");
-    Ok(db
+    let bot = db
         .conn()
         .prepare_cached(&sql)?
         .query_row(params![id], from_row)
-        .optional()?)
+        .optional()?;
+    mark_lead(db, bot.into_iter().collect()).map(|mut bots| bots.pop())
 }
 
 pub(super) fn get(db: &Database, id: &str) -> TeamResult<Bot> {
@@ -460,6 +488,11 @@ pub(super) fn update(
         None => current.permission_mode.clone(),
     };
     let is_main = patch.is_main.unwrap_or(current.is_main);
+    if current.is_lead && current.is_main && !is_main {
+        return Err(TeamError::forbidden(
+            "The team lead keeps its Main Bot status.",
+        ));
+    }
     if current.is_main && !is_main && main_names(db)?.len() == 1 {
         return Err(TeamError::forbidden(
             "The team needs at least one Main Bot.",
@@ -514,6 +547,11 @@ pub(super) fn update(
 pub(super) fn delete(db: &Database, actor: &Actor, id: &str) -> TeamResult<()> {
     rights::may_delete(actor)?;
     let bot = get(db, id)?;
+    if bot.is_lead {
+        return Err(TeamError::forbidden(
+            "The team lead cannot be deleted. The team always needs its lead.",
+        ));
+    }
     if bot.is_main && main_names(db)?.len() == 1 {
         return Err(TeamError::forbidden(
             "The team needs at least one Main Bot.",
@@ -547,7 +585,7 @@ pub(super) fn list_deleted(db: &Database) -> TeamResult<Vec<Bot>> {
     let bots = stmt
         .query_map([], from_row)?
         .collect::<rusqlite::Result<Vec<_>>>()?;
-    Ok(bots)
+    mark_lead(db, bots)
 }
 
 /// Bring a soft-deleted bot back (03-features §2.6). The archived parts of
@@ -582,6 +620,49 @@ pub(super) fn restore(db: &Database, actor: &Actor, id: &str) -> TeamResult<Bot>
     get(db, id)
 }
 
+/// Remove a soft-deleted bot forever, together with every conversation it
+/// ever had (03-features §2.6). Only a deleted bot can be purged: deletion is
+/// the reversible step, this is the irreversible one. The sessions go through
+/// the same cleanup as `sessions::delete_session` — rows plus transcript
+/// files plus session-experts state — with the file removals after the
+/// commit so a failed transaction leaves no half-deleted state on disk.
+pub(super) fn purge(db: &Database, actor: &Actor, id: &str) -> TeamResult<()> {
+    rights::may_delete(actor)?;
+    let deleted_at: Option<i64> = db
+        .conn()
+        .prepare_cached("SELECT deleted_at FROM team_bots WHERE id = ?1")?
+        .query_row(params![id], |row| row.get(0))
+        .optional()?
+        .ok_or_else(|| TeamError::not_found("bot not found"))?;
+    if deleted_at.is_none() {
+        return Err(TeamError::forbidden(
+            "Only a deleted bot can be removed permanently. Delete it first.",
+        ));
+    }
+    if Some(id) == lead_id(db)?.as_deref() {
+        return Err(TeamError::forbidden("The team lead cannot be deleted."));
+    }
+    parts::ensure_idle(db, id, "remove the bot permanently")?;
+    let mut stmt = db
+        .conn()
+        .prepare_cached("SELECT session_id FROM team_parts WHERE bot_id = ?1")?;
+    let session_ids = stmt
+        .query_map(params![id], |row| row.get::<_, String>(0))?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    let tx = db.conn().unchecked_transaction()?;
+    for session_id in &session_ids {
+        tx.execute("DELETE FROM sessions WHERE id = ?1", params![session_id])?;
+    }
+    tx.execute("DELETE FROM team_parts WHERE bot_id = ?1", params![id])?;
+    tx.execute("DELETE FROM team_bots WHERE id = ?1", params![id])?;
+    tx.commit()?;
+    for session_id in &session_ids {
+        crate::transcripts::remove_session_files(db.data_dir(), session_id);
+        crate::session_experts::remove_session_state(db.data_dir(), session_id);
+    }
+    Ok(())
+}
+
 /// A team that has no bot yet starts with its Main Bot.
 ///
 /// Only the bot row is materialized here. The chief conversation part and
@@ -611,5 +692,33 @@ pub(super) fn ensure_chief(db: &Database) -> TeamResult<()> {
             now_ms(),
         ],
     )?;
+    db.kv_set(super::KV_NS, KV_LEAD, &serde_json::json!(id))?;
+    Ok(())
+}
+
+/// Every team has exactly one lead, recorded the first time the team is
+/// opened. New profiles get the Chief that `ensure_chief` just created;
+/// profiles from before the lead existed adopt their first Main Bot (the
+/// original Chief by sort order), so no migration is needed.
+pub(super) fn ensure_lead(db: &Database) -> TeamResult<()> {
+    if lead_id(db)?.is_some() {
+        return Ok(());
+    }
+    ensure_chief(db)?;
+    if lead_id(db)?.is_some() {
+        return Ok(());
+    }
+    let first: Option<String> = db
+        .conn()
+        .query_row(
+            "SELECT id FROM team_bots WHERE deleted_at IS NULL
+             ORDER BY is_main DESC, sort_index, created_at, id LIMIT 1",
+            [],
+            |row| row.get(0),
+        )
+        .optional()?;
+    if let Some(id) = first {
+        db.kv_set(super::KV_NS, KV_LEAD, &serde_json::json!(id))?;
+    }
     Ok(())
 }

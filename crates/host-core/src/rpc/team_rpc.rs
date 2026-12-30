@@ -217,6 +217,11 @@ pub(super) async fn handle(
             let bot = team::restore_bot(&st.db, &user, &p.bot_id).map_err(error)?;
             (json!({ "bot": bot }), true)
         }
+        "team.bot.purge" => {
+            let p: BotId = parse(params)?;
+            team::purge_bot(&st.db, &user, &p.bot_id).map_err(error)?;
+            (json!({ "ok": true }), true)
+        }
         "team.bot.listDeleted" => {
             let NoParams {} = parse(params)?;
             let bots = team::list_deleted_bots(&st.db).map_err(error)?;

@@ -550,6 +550,7 @@ export const IPC = {
     teamBotUpdate: "pi-desktop/team/bot/update",
     teamBotDelete: "pi-desktop/team/bot/delete",
     teamBotRestore: "pi-desktop/team/bot/restore",
+    teamBotPurge: "pi-desktop/team/bot/purge",
     teamBotListDeleted: "pi-desktop/team/bot/listDeleted",
     teamConversationOpen: "pi-desktop/team/conversation/open",
     teamSettingsGet: "pi-desktop/team/settings/get",
