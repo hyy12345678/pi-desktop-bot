@@ -8,7 +8,8 @@ export type WorkPanelTabKind =
   | "review"
   | "file"
   | "plugin"
-  | "subagent";
+  | "subagent"
+  | "team";
 
 export type WorkPanelTab = {
   id: string;
@@ -152,6 +153,16 @@ export function subagentWorkPanelTab(
   };
 }
 
+/** The bot details tab; one per bot, labelled with the bot's name. */
+export function teamWorkPanelTab(botId: string, botName?: string): WorkPanelTab {
+  return {
+    id: `team:${botId}`,
+    kind: "team",
+    resource: botId,
+    ...(botName ? { label: botName } : {}),
+  };
+}
+
 export const BROWSER_PLUGIN_TAB = {
   pluginId: "pi.browser",
   viewId: "browser",
@@ -286,7 +297,7 @@ export function isKnownWorkPanelTab(tab: WorkPanelTab): boolean {
     Boolean(tab) &&
     (tab.kind === "new" || tab.kind === "review" ||
       tab.kind === "file" || tab.kind === "plugin" ||
-      tab.kind === "subagent")
+      tab.kind === "subagent" || tab.kind === "team")
   );
 }
 

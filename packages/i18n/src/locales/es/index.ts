@@ -1712,6 +1712,8 @@ sklm: {
       "toggleSidebar": "Alternar barra lateral",
       "openWorkPanel": "Alternar panel lateral",
       "toggleSessionContext": "Alternar contexto de sesión",
+      "openTeam": "Abrir equipo",
+      "newBot": "Nuevo bot",
       "abort": "Detener tarea activa",
       "toggleWindow": "Mostrar u ocultar la ventana",
       "resetZoom": "Restablecer zoom",
@@ -2705,7 +2707,8 @@ sklm: {
       "browser": "Navegador",
       "file": "Archivos",
       "plugin": "Vista de complemento",
-      "subagent": "Subagente"
+      "subagent": "Subagente",
+      "team": "Bot",
     },
     "pluginView": {
       "failed": "Esta vista no se pudo cargar. Vuelva a cargar el complemento e inténtelo de nuevo."
@@ -3742,6 +3745,10 @@ sklm: {
     preset_ask: "Preguntar siempre",
     preset_accept_edits: "Aceptar ediciones",
     preset_auto: "Automático",
+    "detailsTitle": "Detalles del bot",
+    "detailsMissing": "Este bot ya no está en el equipo.",
+    "detailsContext": "Contexto",
+    "detailsEdit": "Editar en la configuración del equipo",
   },
 } satisfies EnglishCatalog;
 

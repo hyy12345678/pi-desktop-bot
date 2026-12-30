@@ -1702,6 +1702,8 @@ sklm: {
       toggleSidebar: "切换侧边栏",
       openWorkPanel: "切换侧边面板",
       toggleSessionContext: "切换会话上下文",
+      openTeam: "打开团队",
+      newBot: "新建机器人",
       abort: "停止当前任务",
       toggleWindow: "呼出或隐藏窗口",
       resetZoom: "重置缩放",
@@ -2698,6 +2700,7 @@ sklm: {
       file: "文件",
       plugin: "插件视图",
       subagent: "子智能体",
+      team: "机器人",
     },
     pluginView: {
       failed: "无法加载该视图。请重新加载插件后重试。",
@@ -3812,6 +3815,10 @@ sklm: {
     preset_ask: "每次询问",
     preset_accept_edits: "接受编辑",
     preset_auto: "自动",
+    detailsTitle: "机器人详情",
+    detailsMissing: "该机器人已不在团队中。",
+    detailsContext: "上下文",
+    detailsEdit: "在团队设置中编辑",
   },
 } satisfies EnglishCatalog;
 

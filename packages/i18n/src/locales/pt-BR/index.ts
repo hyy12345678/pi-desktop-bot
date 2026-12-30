@@ -1538,6 +1538,8 @@ export const ptBR = {
       toggleSidebar: "Alternar barra lateral",
       openWorkPanel: "Alternar painel lateral",
       toggleSessionContext: "Alternar contexto da sessão",
+      openTeam: "Abrir time",
+      newBot: "Novo bot",
       abort: "Interromper tarefa ativa",
       toggleWindow: "Mostrar ou ocultar a janela",
       resetZoom: "Redefinir zoom",
@@ -2672,6 +2674,7 @@ export const ptBR = {
       file: "Arquivos",
       plugin: "Visualização de plugin",
       subagent: "Subagente",
+      team: "Bot",
     },
     pluginView: {
       failed: "Não foi possível carregar esta visualização. Recarregue o plugin e tente novamente."
@@ -3712,6 +3715,10 @@ export const ptBR = {
     preset_ask: "Perguntar sempre",
     preset_accept_edits: "Aceitar edições",
     preset_auto: "Automático",
+    detailsTitle: "Detalhes do bot",
+    detailsMissing: "Este bot não está mais no time.",
+    detailsContext: "Contexto",
+    detailsEdit: "Editar nas configurações do time",
   },
 } satisfies EnglishCatalog;
 

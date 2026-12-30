@@ -1568,6 +1568,8 @@ sklm: {
       toggleSidebar: "Toggle sidebar",
       openWorkPanel: "Toggle side panel",
       toggleSessionContext: "Toggle session context",
+      openTeam: "Open team",
+      newBot: "New bot",
       abort: "Stop active task",
       toggleWindow: "Show or hide the window",
       resetZoom: "Reset zoom",
@@ -2730,6 +2732,7 @@ sklm: {
       file: "Files",
       plugin: "Plugin view",
       subagent: "Subagent",
+      team: "Bot",
     },
     pluginView: {
       failed: "This view could not be loaded. Reload the plugin and try again.",
@@ -3906,6 +3909,10 @@ importConfirm: "Imported extensions run inside the agent process with the same a
     preset_ask: "Ask every time",
     preset_accept_edits: "Accept edits",
     preset_auto: "Auto",
+    detailsTitle: "Bot details",
+    detailsMissing: "This bot is no longer on the team.",
+    detailsContext: "Context",
+    detailsEdit: "Edit in Team settings",
   },
 } as const;
 

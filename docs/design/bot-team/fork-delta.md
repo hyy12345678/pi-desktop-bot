@@ -55,6 +55,10 @@ expected to conflict.
 | `apps/desktop/src/lib/settings-search.ts`, `apps/desktop/src/features/settings/{SettingsDestinationContent.tsx,SettingsPage.tsx}` | The `team` Settings destination (nav entry, tab rendering, icon) | Same | P1c-3a |
 | `packages/i18n/src/locales/*/index.ts` | `settings.nav.team`, `settings.team`, and the `team.*` editor/settings strings | Same | P1c-3a |
 
+| `apps/desktop/src/lib/work-panel-tabs.ts`, `apps/desktop/src/stores/slices/work-panel-slice.ts`, `apps/desktop/src/stores/app-state.ts`, `apps/desktop/src/components/workpanel/WorkPanel.tsx` | The `team` work panel tab (kind, builder, action, renderer line) | Bot details panel (P1c-3b) | P1c-3b |
+| `packages/shared/src/keyboard-shortcuts.ts`, `apps/desktop/src/features/app/useAppShellRuntime.tsx`, `apps/desktop/src/components/Sidebar.tsx` | `openTeam` and `newBot` shortcuts and their dispatch; the sidebar reuses the team store's shared `openBot` | Same | P1c-3b |
+| `biome.json` | `apps/desktop/src/features/team/**` in the lint includes | The fork's team feature code joins the linter's scope | P1c-3b |
+
 | `crates/host-core/src/permissions.rs`, `rpc/mod.rs` | `create_full_preview_request`; `team.tools.execute` has no request budget | An instruction approval shows all the text and waits for the user | P1 |
 | `packages/shared/src/rpc-timeouts.ts` | `team.tools.execute` has no transport timeout | Same | P1 |
 | `apps/desktop/src/components/PermissionCard.tsx`, `apps/desktop/src/styles/messages.css` | Instruction-change presentation | Same | P1 |

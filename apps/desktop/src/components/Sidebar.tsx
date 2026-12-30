@@ -48,7 +48,6 @@ import { SidebarRecentSessionsSection } from "./SidebarRecentSessionsSection";
 import { listableSessions } from "../lib/session-origin";
 import { SidebarTeamSection } from "../features/team/SidebarTeamSection";
 import { useTeamStore } from "../features/team/team-store";
-import { teamApi } from "../features/team/team-api";
 import { sessionIsReusableEmpty } from "../lib/session-create";
 import {
   composerDropItems,
@@ -1147,16 +1146,8 @@ export function Sidebar({
   // A bot row opens (or re-enters) that bot's conversation: host-core resolves
   // the session, then the refreshed list promotes it and the user lands on it.
   const openBotConversation = useCallback(
-    async (botId: string) => {
-      try {
-        const sessionId = await teamApi.openConversation(botId);
-        await refreshSessions();
-        selectSession(sessionId);
-      } catch (error) {
-        reportError(error);
-      }
-    },
-    [refreshSessions, selectSession, reportError],
+    (botId: string) => useTeamStore.getState().openBot(botId),
+    [],
   );
 
   const focusComposer = useCallback(() => {
