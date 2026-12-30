@@ -458,4 +458,4 @@ cheap:
 | Runtime | `team-tools` unit tests (schemas, error mapping); system-section survival through compaction (fixture model) |
 | Main | `node --test` for `group-runner` routing, barriers, timeouts with controlled clocks; `team-delivery` with a fake host |
 | Renderer | Component tests for sidebar section, bot header, group page, settings forms; i18n key tests already enforce catalogs |
-| E2E | Headless real host + real sidecar + fixture model, following `scripts/e2e-pi-bot*.mjs` (one suite per phase); Electron page checks only for real cross-process risk; `verify:ui:*` only on explicit request |
+| E2E | Headless real host + real sidecar + fixture model, following `scripts/e2e-team-p1.mjs` (one suite per phase); Electron page checks only for real cross-process risk; `verify:ui:*` only on explicit request |

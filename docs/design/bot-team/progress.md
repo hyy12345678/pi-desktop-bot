@@ -36,16 +36,21 @@ and users with the PI Bot plugin prototype see a one-time import card.
 existing session as its conversation part 1, and leaves the store files
 untouched; lead sessions stay ordinary.
 
-Next: P1d — retire the plugin prototype (remove the shipped plugin, handle the
-`e2e-pi-bot` scripts, update the fork-delta D1 table), with acceptance #8's
-live check.
+The plugin prototype is retired (P1d): `examples/plugins/pi-bot/`, its
+dedicated test module, and its `e2e-pi-bot*` scripts are gone; the record
+stays in git history, and the import still reads the stores the plugin
+left in user profiles. Acceptance #8's live check (importing on a real
+profile that used the prototype) remains with the user.
+
+Next: P2 — bot-to-bot work (`team_work`, `stop_bot`, delegation tools,
+work cards; see 05-roadmap.md §P2).
 
 ## Phases
 
 | Phase | Theme | State |
 | --- | --- | --- |
 | P0 | Foundations and decisions | Done |
-| P1 | Global team, bots, Chief, direct chat | In progress |
+| P1 | Global team, bots, Chief, direct chat | Code complete; live checks pending (#2, #8) |
 | P2–P8 | See the roadmap | Not started |
 
 ### P1 slices
@@ -60,7 +65,7 @@ live check.
 | P1c-3a | Team settings tab: roster + editor, restore, team default model (`team.settings.*`, `team.bot.restore/listDeleted`) | Done |
 | P1c-3b | Details panel (work panel tab), "Open team" / "New bot" shortcuts | Done |
 | P1c-3c | Onboarding card, plugin import card (`team.import.*`) | Done |
-| P1d | Import from the plugin prototype; retire the plugin | Not started |
+| P1d | Retire the plugin prototype (import landed in P1c-3c) | Done |
 
 ## P1 acceptance ([05-roadmap.md](05-roadmap.md) §P1)
 
@@ -94,6 +99,7 @@ live check.
 | 2026-12-30 | #12 | P1c-3a: Team settings tab with the bot editor, restore, and the team default model |
 | 2026-12-30 | #13 | P1c-3b: bot details work panel tab, conversation-header entry, Open team / New bot shortcuts |
 | 2026-12-30 | #14 | P1c-3c: onboarding cards and the plugin store import |
+| 2026-12-30 | #15 | P1d: plugin prototype retired |
 
 ## Decisions taken during implementation
 

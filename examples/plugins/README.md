@@ -99,21 +99,6 @@ Load repository examples with **Load development plugin** and inspect their
 manifest grants before exercising them. Source maps and the complete SDK method
 inventory are in the [development guide](../../docs/plugin-development.md).
 
-## pi-bot
-
-[pi-bot](pi-bot/README.md) is a zero-build plugin that turns PI-Desktop into a
-multi-bot workspace without core changes. Every bot is its own session with a
-persisted role and persona; the lead session manages its team through eight
-agent tools (`bot_create`, `bot_list`, `bot_update`, `bot_remove`, `bot_send`,
-`bot_status`, `bot_result`, `bot_cancel`) backed by the session collaboration
-API and a persistent `bots.json` store. A sidebar view shows the active
-session's team with each bot's permission mode and can open, stop, or remove
-bots (the session is kept). Each bot's identity is restored into its model
-context after compaction through the session-context hook, and a command
-cleans up teams whose lead session was deleted.
-
-Covered by `apps/desktop/test/plugin-pi-bot.test.mjs`.
-
 ## Distribution
 
 The official catalog is the plugin center's

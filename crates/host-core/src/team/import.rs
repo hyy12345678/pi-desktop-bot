@@ -55,8 +55,9 @@ pub struct PiBotImportReport {
     pub skipped: Vec<SkippedBot>,
 }
 
-/// One record of the plugin's `bots.json`, as the plugin wrote it
-/// (examples/plugins/pi-bot/main.js `sanitizeRecord`). Only the fields the
+/// One record of the plugin's `bots.json`, as the retired prototype wrote
+/// it (`sanitizeRecord` in its `main.js`; the plugin was removed in P1d and
+/// the format survives in the stores users still have on disk). Only the fields the
 /// import maps onto a bot profile are read; unknown fields are ignored, and a
 /// record without the required fields is skipped, exactly as the plugin itself
 /// skipped unwritable records.

@@ -21,8 +21,8 @@ expected to conflict.
 | `docs/adr/README.md` | Index row `bot-team-core` | New ADR | P0 |
 | `AGENTS.md`, `CLAUDE.md` | One "This fork" line in §5 pointing to `fork-workflow.md`; `Policy-Sync` bumped | Fork worktree rules live in a fork-owned file to keep upstream conflicts small | P0 |
 | `.github/workflows/ci.yml` | Step running `scripts/fork-worktree.test.mjs` | Keep the worktree tooling under CI | P0 |
-| `examples/plugins/README.md` | pi-bot section | Plugin prototype (retired in P1) | prototype |
-| `package.json` | `test:e2e:pi-bot*` scripts | Prototype E2E (retired in P1) | prototype |
+| `examples/plugins/README.md` | pi-bot section removed | Plugin prototype retired (P1d) | prototype |
+| `package.json` | `test:e2e:pi-bot*` scripts removed | Prototype E2E retired with the plugin (P1d) | prototype |
 | `packages/shared/src/session-collaboration.ts` | Optional `delivery` on `SessionCollaborationSendRequest` | Type matched the Electron service; candidate for an upstream `fix` PR | prototype |
 | `docs/spec/07-plugins/03-plugin-api.md` | `delivery?` in `SendInput` | Same | prototype |
 | `packages/shared/src/protocol.ts` | `APP_ID`, `APP_NAME` | App identity (D1) | D1 |
@@ -98,8 +98,10 @@ Planned edits (registration lines only), filled in when each phase lands:
 - `docs/design/bot-team/` (including `fork-workflow.md`), `docs/design/pi-bot/`,
   `docs/adr/bot-team-core.md`
 - `scripts/fork-worktree.mjs`, `scripts/fork-worktree.test.mjs`
-- `examples/plugins/pi-bot/`, `apps/desktop/test/plugin-pi-bot.test.mjs`,
-  `scripts/e2e-pi-bot*.mjs` (prototype)
+- (prototype retired in P1d: `examples/plugins/pi-bot/`,
+  `apps/desktop/test/plugin-pi-bot.test.mjs`, `scripts/e2e-pi-bot*.mjs`;
+  the record stays in git history, and `team.import.piBotStore` still reads
+  the stores the plugin left in user profiles)
 - `crates/host-core/src/team/`, `crates/host-core/src/rpc/team_rpc.rs`,
   `packages/shared/src/types/team.ts`
 - `packages/agent-runtime/src/team/`, `apps/desktop/electron/main/team/`,
