@@ -39,8 +39,13 @@ untouched; lead sessions stay ordinary.
 The plugin prototype is retired (P1d): `examples/plugins/pi-bot/`, its
 dedicated test module, and its `e2e-pi-bot*` scripts are gone; the record
 stays in git history, and the import still reads the stores the plugin
-left in user profiles. Acceptance #8's live check (importing on a real
-profile that used the prototype) remains with the user.
+left in user profiles.
+
+P1's live checks passed on real profiles with the user's configured
+model: a fresh profile shows Chief; one `create_bot` call made Reviewer
+with no settings detour; Reviewer and an imported RBot both answered in
+their roles; the import card settled after importing and the plugin-era
+history (including its compaction marker) survived as part 1.
 
 Next: P2 — bot-to-bot work (`team_work`, `stop_bot`, delegation tools,
 work cards; see 05-roadmap.md §P2).
@@ -50,7 +55,7 @@ work cards; see 05-roadmap.md §P2).
 | Phase | Theme | State |
 | --- | --- | --- |
 | P0 | Foundations and decisions | Done |
-| P1 | Global team, bots, Chief, direct chat | Code complete; live checks pending (#2, #8) |
+| P1 | Global team, bots, Chief, direct chat | Done |
 | P2–P8 | See the roadmap | Not started |
 
 ### P1 slices
@@ -71,14 +76,14 @@ work cards; see 05-roadmap.md §P2).
 
 | # | Criterion | State | Evidence |
 | --- | --- | --- | --- |
-| 1 | Opening the team shows Chief; Chief creates a reviewer bot with no settings detour | Renderer-ready | `e2e-team-p1`; sidebar section renders the roster, click opens the bot's conversation |
-| 2 | The user chats with the new bot; it answers in its role | Headless only | `e2e-team-p1` (fixture model); needs P1c-3 and a live check |
+| 1 | Opening the team shows Chief; Chief creates a reviewer bot with no settings detour | Met | `e2e-team-p1`; live: fresh profile shows Chief in the sidebar, one `create_bot` call created Reviewer, no settings detour |
+| 2 | The user chats with the new bot; it answers in its role | Met | `e2e-team-p1` (fixture model); live: Reviewer answered in role (self-described reviewer duties) and imported RBot restated its rules, both on the configured model |
 | 3 | Identity and rules survive 10 compactions | Met | `e2e-team-p1` |
 | 4 | An ordinary bot calling `create_bot` gets `TEAM_FORBIDDEN` naming Chief | Met | `team::tests`, `e2e-team-p1` |
 | 5 | `update_bot` with rights fields is rejected | Met | `team::tests`, `e2e-team-p1` |
 | 6 | Profile edits apply next turn; a folder change starts a new part | Met in host and runtime | `team::tests`, `e2e-team-p1` |
 | 7 | Team sessions never appear in Recent or Projects | Met in renderer | `session-origin-team.test.mjs`, `team-sidebar-section.test.mjs` |
-| 8 | Plugin store import binds existing bot sessions | Met in host and renderer | `team::tests`, `e2e-team-p1` (`TEAM-P1-plugin-import-binds-part-1`), `team-onboarding-cards.test.mjs`; P1d retires the plugin |
+| 8 | Plugin store import binds existing bot sessions | Met | `team::tests`, `e2e-team-p1` (`TEAM-P1-plugin-import-binds-part-1`), `team-onboarding-cards.test.mjs`; live: imported bots kept their plugin-era history (part 1) on two real profiles, the store files stayed untouched, and the card settled after import |
 | 9 | No "tool not found" for team tools | Met | `e2e-team-p1` |
 
 ## Log
@@ -100,6 +105,7 @@ work cards; see 05-roadmap.md §P2).
 | 2026-12-30 | #13 | P1c-3b: bot details work panel tab, conversation-header entry, Open team / New bot shortcuts |
 | 2026-12-30 | #14 | P1c-3c: onboarding cards and the plugin store import |
 | 2026-12-30 | #15 | P1d: plugin prototype retired |
+| 2026-12-30 | — | P1 live checks passed: acceptance #1, #2, #8 Met (recorded without a code PR) |
 
 ## Decisions taken during implementation
 
