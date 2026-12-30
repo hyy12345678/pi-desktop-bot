@@ -14,7 +14,7 @@ use tokio::sync::{mpsc, Mutex};
 use super::{emit_notification, rpc_err, JsonRpcError};
 use crate::permissions::{PermissionDecision, PermissionRequestParams};
 use crate::state::AppState;
-use crate::team::{self, Actor, BotPatch, InstructionChange, NewBot, TeamError};
+use crate::team::{self, Actor, BotPatch, InstructionChange, NewBot, SettingsPatch, TeamError};
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -211,6 +211,26 @@ pub(super) async fn handle(
             let p: BotId = parse(params)?;
             team::delete_bot(&st.db, &user, &p.bot_id).map_err(error)?;
             (json!({ "ok": true }), true)
+        }
+        "team.bot.restore" => {
+            let p: BotId = parse(params)?;
+            let bot = team::restore_bot(&st.db, &user, &p.bot_id).map_err(error)?;
+            (json!({ "bot": bot }), true)
+        }
+        "team.bot.listDeleted" => {
+            let NoParams {} = parse(params)?;
+            let bots = team::list_deleted_bots(&st.db).map_err(error)?;
+            (json!({ "bots": bots }), false)
+        }
+        "team.settings.get" => {
+            let NoParams {} = parse(params)?;
+            let settings = team::get_settings(&st.db).map_err(error)?;
+            (json!({ "settings": settings }), false)
+        }
+        "team.settings.set" => {
+            let patch: SettingsPatch = parse(params)?;
+            let settings = team::set_settings(&st.db, &st.secrets, patch).map_err(error)?;
+            (json!({ "settings": settings }), false)
         }
         "team.conversation.open" => {
             let p: BotId = parse(params)?;

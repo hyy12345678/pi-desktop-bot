@@ -1,0 +1,303 @@
+/**
+ * The Team settings destination (docs/design/bot-team/03-features.md §9):
+ * the bot roster with its editor, the deleted bots a restore brings back, and
+ * the team default model. host-core owns every rule; this page only reads,
+ * shows, and forwards user choices.
+ */
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
+import type { TeamBot, TeamSettings } from "@pi-desktop/shared";
+import { IPC } from "@pi-desktop/shared";
+import { useAppStore } from "../../../stores/app-store";
+import { useTeamStore } from "../team-store";
+import { teamApi } from "../team-api";
+import {
+  AgentCapabilityPage,
+  CapabilityButton,
+  CapabilityEmpty,
+  CapabilityGroupHeader,
+  CapabilityPanel,
+  CapabilityRow,
+  CapabilityRowMenu,
+  CapabilityToolbar,
+  matchesCapabilitySearch,
+  useArmedDelete,
+  type CapabilityMenuItem,
+} from "../../../components/settings/AgentCapabilityLayout";
+import { useAgentProjects } from "../../../components/settings/AgentCapabilityLayout";
+import { SettingsMenuSelect } from "../../../components/settings/SettingsMenuSelect";
+import { Badge, Button } from "../../../components/ui";
+import { IconBot, IconPencil, IconPlus, IconRefresh, IconTrash } from "../../../components/icons";
+import { BotEditorSheet, type BotDraft } from "./BotEditorSheet";
+import { teamModelChoices, teamModelLabel } from "./team-models";
+
+export function TeamSettingsPage() {
+  const { t } = useTranslation();
+  const bots = useTeamStore((state) => state.bots);
+  const refreshBots = useTeamStore((state) => state.refreshBots);
+  const providers = useAppStore((state) => state.providers);
+  const showToast = useAppStore((state) => state.showToast);
+  const { options: projectOptions } = useAgentProjects();
+
+  const [search, setSearch] = useState("");
+  const [deleted, setDeleted] = useState<TeamBot[] | null>(null);
+  const [settings, setSettings] = useState<TeamSettings | null>(null);
+  const [editor, setEditor] = useState<{ bot: TeamBot | null } | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [menuOpen, setMenuOpen] = useState<string | null>(null);
+  const { armed, setArmed } = useArmedDelete();
+
+  const reload = useCallback(() => {
+    void teamApi.listDeletedBots().then(setDeleted).catch(() => setDeleted([]));
+    void teamApi.getSettings().then(setSettings).catch(() => setSettings(null));
+  }, []);
+
+  useEffect(() => {
+    reload();
+    const off = window.piDesktop?.on?.(IPC.event.teamChanged, reload);
+    return () => off?.();
+  }, [reload]);
+
+  const choices = useMemo(() => teamModelChoices(providers), [providers]);
+  const modelOptions = useMemo(
+    () => [
+      { id: "", label: t("team.appDefaultModel") },
+      ...choices.map((choice) => ({ id: choice.key, label: teamModelLabel(choice) })),
+    ],
+    [choices, t],
+  );
+
+  const visible = useMemo(
+    () =>
+      bots.filter((bot) =>
+        matchesCapabilitySearch(search, bot.name, bot.role, bot.instructions),
+      ),
+    [bots, search],
+  );
+
+  const openEditor = (bot: TeamBot | null) => {
+    setSaveError(null);
+    setEditor({ bot });
+  };
+
+  const saveDraft = async (draft: BotDraft) => {
+    if (!editor) return;
+    setSaving(true);
+    setSaveError(null);
+    try {
+      const payload = {
+        name: draft.name,
+        role: draft.role,
+        ...(draft.color.trim() ? { color: draft.color.trim() } : {}),
+        ...(draft.instructions ? { instructions: draft.instructions } : {}),
+        ...(draft.model ? { model: draft.model } : {}),
+        ...(draft.folder ? { folder: draft.folder } : {}),
+        permissionMode: draft.preset,
+        isMain: draft.isMain,
+      };
+      if (editor.bot) {
+        await teamApi.updateBot(editor.bot.id, payload);
+      } else {
+        await teamApi.createBot(payload);
+      }
+      await refreshBots();
+      setEditor(null);
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const deleteBot = async (bot: TeamBot) => {
+    setArmed(null);
+    try {
+      await teamApi.deleteBot(bot.id);
+      await refreshBots();
+      reload();
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : String(error), { variant: "error" });
+    }
+  };
+
+  const restoreBot = async (bot: TeamBot) => {
+    setMenuOpen(null);
+    try {
+      await teamApi.restoreBot(bot.id);
+      await refreshBots();
+      reload();
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : String(error), { variant: "error" });
+    }
+  };
+
+  const setDefaultModel = async (model: string) => {
+    try {
+      const next = await teamApi.setSettings(model ? { defaultModel: model } : {});
+      setSettings(next);
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : String(error), { variant: "error" });
+    }
+  };
+
+  const menuItems = (bot: TeamBot): CapabilityMenuItem[] => [
+    {
+      key: "edit",
+      label: t("team.edit"),
+      icon: <IconPencil size={14} />,
+      onSelect: () => {
+        setMenuOpen(null);
+        openEditor(bot);
+      },
+    },
+    ...(deleted?.some((gone) => gone.name === bot.name)
+      ? []
+      : [
+          {
+            key: "delete",
+            label: armed === bot.id ? t("team.deleteConfirm", { name: bot.name }) : t("team.delete"),
+            icon: <IconTrash size={14} />,
+            danger: true,
+            onSelect: () => {
+              if (armed === bot.id) void deleteBot(bot);
+              else {
+                setArmed(bot.id);
+                setMenuOpen(bot.id);
+              }
+            },
+          } satisfies CapabilityMenuItem,
+        ]),
+  ];
+
+  return (
+    <AgentCapabilityPage
+      toolbar={
+        <CapabilityToolbar
+          search={search}
+          onSearchChange={setSearch}
+          searchPlaceholder={t("team.searchPlaceholder")}
+          actions={
+            <CapabilityButton variant="primary" onClick={() => openEditor(null)}>
+              <IconPlus size={14} aria-hidden />
+              {t("team.addBot")}
+            </CapabilityButton>
+          }
+        />
+      }
+    >
+      <CapabilityPanel loading={false} refreshing={false} loadingLabel={t("common.loading")}>
+        {visible.length === 0 ? (
+          <CapabilityEmpty
+            message={t("team.emptyRosterTitle")}
+            hint={t("team.emptyRosterHint")}
+            action={
+                <CapabilityButton variant="primary" onClick={() => openEditor(null)}>
+                  <IconPlus size={14} aria-hidden />
+                  {t("team.addBot")}
+                </CapabilityButton>
+            }
+          />
+        ) : (
+          visible.map((bot) => (
+            <CapabilityRow
+              key={bot.id}
+              glyph={
+                bot.color ? (
+                  <span
+                    className="team-bot-color-dot"
+                    aria-hidden
+                    style={{ backgroundColor: bot.color }}
+                  />
+                ) : (
+                  <IconBot size={16} />
+                )
+              }
+              name={bot.name}
+              badges={
+                bot.isMain ? <Badge className="badge-team-main">{t("team.mainBot")}</Badge> : null
+              }
+              description={bot.role}
+              meta={
+                <span className="team-bot-model">
+                  {bot.providerId && bot.modelId
+                    ? `${bot.providerId} / ${bot.modelId}`
+                    : t("team.appDefaultModel")}
+                </span>
+              }
+              actions={
+                <>
+                  <Button size="sm" onClick={() => openEditor(bot)}>
+                    {t("team.edit")}
+                  </Button>
+                  <CapabilityRowMenu
+                    label={t("team.moreActions")}
+                    items={menuItems(bot)}
+                    open={menuOpen === bot.id}
+                    onOpenChange={(open) => setMenuOpen(open ? bot.id : null)}
+                  />
+                </>
+              }
+            />
+          ))
+        )}
+      </CapabilityPanel>
+
+      {deleted && deleted.length > 0 ? (
+        <>
+          <CapabilityGroupHeader
+            label={t("team.deletedGroup", { count: deleted.length })}
+            count={deleted.length}
+          />
+          <CapabilityPanel loading={false} refreshing={false} loadingLabel={t("common.loading")}>
+            {deleted.map((bot) => (
+              <CapabilityRow
+                key={bot.id}
+                glyph={<IconBot size={16} />}
+                name={bot.name}
+                description={bot.role}
+                off
+                actions={
+                  <Button size="sm" onClick={() => void restoreBot(bot)}>
+                    <IconRefresh size={13} aria-hidden />
+                    {t("team.restore")}
+                  </Button>
+                }
+              />
+            ))}
+          </CapabilityPanel>
+        </>
+      ) : null}
+
+      <CapabilityGroupHeader label={t("team.defaultsGroup")} count={1} />
+      <CapabilityPanel loading={false} refreshing={false} loadingLabel={t("common.loading")}>
+        <CapabilityRow
+          glyph={<IconBot size={16} />}
+          name={t("team.defaultModelLabel")}
+          description={t("team.defaultModelHint")}
+          actions={
+            <SettingsMenuSelect
+              label={t("team.defaultModelLabel")}
+              value={settings?.defaultModel ?? ""}
+              options={modelOptions}
+              disabled={!settings}
+              onChange={(model) => void setDefaultModel(model)}
+            />
+          }
+        />
+      </CapabilityPanel>
+
+      {editor ? (
+        <BotEditorSheet
+          editing={editor.bot}
+          providers={providers}
+          projectOptions={projectOptions}
+          saving={saving}
+          error={saveError}
+          onClose={() => setEditor(null)}
+          onSave={(draft) => void saveDraft(draft)}
+        />
+      ) : null}
+    </AgentCapabilityPage>
+  );
+}

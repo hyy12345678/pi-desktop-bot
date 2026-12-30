@@ -39,6 +39,15 @@ export const TEAM_TOOL_NAMES = ["list_bots", "create_bot", "update_bot"] as cons
 export type TeamToolName = (typeof TEAM_TOOL_NAMES)[number];
 
 /**
+ * Team-wide settings (docs/design/bot-team/03-features.md §2.2). Mirrors
+ * host-core's serde `TeamSettings` wire shape.
+ */
+export type TeamSettings = {
+  /** `providerId/modelId` a new bot gets when its creator names none. */
+  defaultModel?: string;
+};
+
+/**
  * What a bot is told about itself, assembled by host-core
  * (`team.context.forSession`). The runtime renders it as a system section.
  */

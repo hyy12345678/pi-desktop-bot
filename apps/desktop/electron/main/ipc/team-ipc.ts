@@ -4,7 +4,7 @@
  * operations come from the main window only, and host-core emits
  * `team.changed` which `runtime/host.ts` forwards to the renderer.
  */
-import { ErrorCodes, IPC, type TeamBot } from "@pi-desktop/shared";
+import { ErrorCodes, IPC, type TeamBot, type TeamSettings } from "@pi-desktop/shared";
 import type { HostProcess } from "../host-process";
 import type { IpcRegistrar } from "./types";
 
@@ -100,6 +100,35 @@ export function registerTeamIpc({ registrar, getHost }: TeamIpcDependencies): vo
     const botId = requireNonEmptyString(req?.botId, "botId");
     return host.call<{ ok: true }>("team.bot.delete", { botId });
   });
+
+  registrar.handleWithEvent(IPC.invoke.teamBotRestore, async (event, req: { botId?: unknown }) => {
+    registrar.assertMainWindowSender(event);
+    const host = requireHost(getHost);
+    const botId = requireNonEmptyString(req?.botId, "botId");
+    return host.call<{ bot: TeamBot }>("team.bot.restore", { botId });
+  });
+
+  registrar.handle(IPC.invoke.teamBotListDeleted, async () => {
+    const host = requireHost(getHost);
+    return host.call<{ bots: TeamBot[] }>("team.bot.listDeleted");
+  });
+
+  registrar.handle(IPC.invoke.teamSettingsGet, async () => {
+    const host = requireHost(getHost);
+    return host.call<{ settings: TeamSettings }>("team.settings.get");
+  });
+
+  registrar.handleWithEvent(
+    IPC.invoke.teamSettingsSet,
+    async (event, req: { defaultModel?: unknown }) => {
+      registrar.assertMainWindowSender(event);
+      const host = requireHost(getHost);
+      const defaultModel = optionalString(req?.defaultModel);
+      return host.call<{ settings: TeamSettings }>("team.settings.set", {
+        ...(defaultModel !== undefined ? { defaultModel } : {}),
+      });
+    },
+  );
 
   registrar.handleWithEvent(IPC.invoke.teamConversationOpen, async (event, req: { botId?: unknown }) => {
     registrar.assertMainWindowSender(event);

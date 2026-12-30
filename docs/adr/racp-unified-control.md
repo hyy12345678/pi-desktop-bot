@@ -54,8 +54,9 @@ Desktop listener, and an authorization model for full control.
    as bound, client-local, desktop-shell only, retired or pending. A new
    unclassified channel fails CI. The pending list shrinks as channels gain
    operations; it grows only when a classified feature lands ahead of its RACP
-   operations (first such raise: the seven `team/*` channels of ADR
-   bot-team-core, 268 → 275). Each raise cites the feature's ADR.
+   operations (first such raise: the `team/*` channels of ADR
+   bot-team-core, 268 → 279 as the team grows). Each raise cites the
+   feature's ADR.
 
 ### Channels outside the protocol
 

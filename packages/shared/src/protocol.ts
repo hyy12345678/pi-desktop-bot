@@ -549,7 +549,11 @@ export const IPC = {
     teamBotCreate: "pi-desktop/team/bot/create",
     teamBotUpdate: "pi-desktop/team/bot/update",
     teamBotDelete: "pi-desktop/team/bot/delete",
+    teamBotRestore: "pi-desktop/team/bot/restore",
+    teamBotListDeleted: "pi-desktop/team/bot/listDeleted",
     teamConversationOpen: "pi-desktop/team/conversation/open",
+    teamSettingsGet: "pi-desktop/team/settings/get",
+    teamSettingsSet: "pi-desktop/team/settings/set",
   },
   event: {
     lanWebUiCatalogChanged: "pi-desktop/lan-webui/catalogChanged",

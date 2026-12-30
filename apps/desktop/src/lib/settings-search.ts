@@ -22,6 +22,7 @@ export type SettingsTabId =
   | "skills"
   | "mcp"
   | "subagents"
+  | "team"
   | "projects"
   | "system"
   | "sync"
@@ -317,6 +318,26 @@ export const SETTINGS_NAV: SettingsNavEntry[] = [
       "extensions.subagents.presetFixerName",
       "extensions.subagents.presetUiDesignerName",
       "extensions.subagents.tools",
+    ],
+  },
+  {
+    id: "team",
+    labelKey: "settings.nav.team",
+    titleKey: "settings.team",
+    group: "agent",
+    keywordKeys: [
+      "settings.team",
+      "team.addBot",
+      "team.editorName",
+      "team.editorRole",
+      "team.editorInstructions",
+      "team.editorModel",
+      "team.editorFolder",
+      "team.editorPreset",
+      "team.editorMain",
+      "team.defaultModelLabel",
+      "team.restore",
+      "team.mainBot",
     ],
   },
   {
