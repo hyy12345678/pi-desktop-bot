@@ -63,7 +63,7 @@ Next: P1c-3, the details panel, Team settings, and onboarding.
 | 2026-12-29 | #6 | P1a: host-core team domain |
 | 2026-12-29 | #7 | P1b: runtime tools and identity, launch wiring, end-to-end test |
 | 2026-12-29 | #8 | P1c-1: instruction changes need the user's approval |
-| 2026-12-29 | — | P1c-2: sidebar Team section, bot conversation, header, list filtering (unmerged) |
+| 2026-12-29 | #10 | P1c-2: sidebar Team section, bot conversation, header, list filtering |
 
 ## Decisions taken during implementation
 
