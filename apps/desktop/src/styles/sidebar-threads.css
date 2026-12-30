@@ -760,7 +760,7 @@
   color: var(--ds-text-primary);
   font-size: var(--text-md);
   line-height: var(--leading-row);
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 .sidebar-team-card-body {
