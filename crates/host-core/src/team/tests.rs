@@ -28,10 +28,15 @@ impl Team {
     }
 
     fn chief(&self) -> Bot {
-        self.open()
+        let chief = self
+            .open()
             .into_iter()
             .find(|bot| bot.name == "Chief")
-            .unwrap()
+            .unwrap();
+        if chief.session_id.is_none() {
+            open_conversation(&self.app.db, &chief.id).unwrap();
+        }
+        self.bot("Chief")
     }
 
     fn tool(&self, bot: &Bot, name: &str, args: Value) -> TeamResult<Value> {
@@ -96,16 +101,27 @@ impl Team {
 }
 
 #[test]
-fn an_empty_team_starts_with_one_chief_and_its_conversation() {
+fn an_empty_team_starts_with_one_chief_and_a_lazy_conversation() {
     let team = team();
     let bots = team.open();
     assert_eq!(bots.len(), 1);
     let chief = &bots[0];
     assert!(chief.is_main);
     assert_eq!(chief.permission_mode, "ask");
+    // ensure_chief materializes only the bot row; no session exists yet,
+    // so a fresh profile starts with zero sessions.
+    assert!(chief.session_id.is_none());
+    assert_eq!(
+        sessions::list_sessions(&team.app.db).unwrap().len(),
+        0,
+        "opening an empty team must not create a session"
+    );
 
-    let session = chief.session_id.as_deref().unwrap();
-    let summary = team.summary(session);
+    // The first open_conversation creates part 1 and its session.
+    let session = open_conversation(&team.app.db, &chief.id).unwrap();
+    let listed = sessions::list_sessions(&team.app.db).unwrap();
+    assert_eq!(listed.len(), 1);
+    let summary = team.summary(&session);
     assert_eq!(summary.title, "Chief");
     assert_eq!(summary.mode, "agent");
     assert_eq!(summary.permission_mode, "ask");
@@ -115,7 +131,6 @@ fn an_empty_team_starts_with_one_chief_and_its_conversation() {
         (chief.id.as_str(), 1)
     );
     assert_eq!(binding.state, "active");
-
     assert_eq!(team.open().len(), 1, "opening again adds nothing");
     assert_eq!(open_conversation(&team.app.db, &chief.id).unwrap(), session);
 }
@@ -604,7 +619,13 @@ async fn new_instructions_wait_for_the_user_even_in_auto_mode() {
 
     let opened = call("team.open", json!({})).await.unwrap();
     let chief = opened["bots"][0]["id"].as_str().unwrap().to_string();
-    let session = opened["bots"][0]["sessionId"].as_str().unwrap().to_string();
+    // The chief conversation starts lazily, so open it explicitly.
+    let session = call("team.conversation.open", json!({ "botId": chief }))
+        .await
+        .unwrap()["sessionId"]
+        .as_str()
+        .unwrap()
+        .to_string();
     call(
         "team.bot.update",
         json!({ "botId": chief, "patch": { "permissionMode": "auto" } }),

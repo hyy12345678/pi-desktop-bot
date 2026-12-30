@@ -64,6 +64,7 @@ Next: P1c-3, the details panel, Team settings, and onboarding.
 | 2026-12-29 | #7 | P1b: runtime tools and identity, launch wiring, end-to-end test |
 | 2026-12-29 | #8 | P1c-1: instruction changes need the user's approval |
 | 2026-12-29 | #10 | P1c-2: sidebar Team section, bot conversation, header, list filtering |
+| 2026-12-30 | #10 | Chief conversation is created lazily on first open |
 
 ## Decisions taken during implementation
 
@@ -74,6 +75,7 @@ Next: P1c-3, the details panel, Team settings, and onboarding.
 | 2026-12-29 | No `ask_user` tool; bots use the existing `asktool` | It already shows a choice card and is always declared |
 | 2026-12-29 | `stop_bot` moves to P2 | Before delegation, bots only run when the user talks to them, and the user has a Stop button |
 | 2026-12-29 | Bot conversations get no `Task` tools and no `EnterPlanMode` | D4, and team sessions run in Agent mode |
+| 2026-12-30 | `team.open` persists the Chief bot row but not a session row; the conversation starts on the first `team.conversation.open` | `team.open` runs during renderer startup, and an eagerly created chief session changed the raw `session.list` count for fresh profiles, breaking the empty-slot reuse invariant (US-UI-11) |
 | 2026-12-29 | A bot changing any existing bot's standing instructions raises an approval card, in every permission mode, with no "allow for session" (user decision) | Text from a web page or file must not make itself permanent in a system prompt |
 
 ## Open questions
