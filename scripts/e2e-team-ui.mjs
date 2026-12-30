@@ -185,8 +185,12 @@ try {
     if (child.exitCode !== null) throw new Error(output);
     try {
       const targets = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
-      target = targets.find((entry) => entry.type === "page" && entry.url.includes("index.html")
-        && !entry.url.includes("plugin-launcher"));
+      // The main window only: plugin views and the plugin launcher also run
+      // pages with "index.html" in their URL.
+      target = targets.find((entry) =>
+        entry.type === "page" &&
+        entry.url.includes("renderer/index.html") &&
+        !entry.url.includes("surface="));
       return Boolean(target);
     } catch {
       return false;
