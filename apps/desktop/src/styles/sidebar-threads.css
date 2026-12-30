@@ -761,7 +761,7 @@
   min-width: 0;
   overflow: hidden;
   color: var(--ds-text-primary);
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
