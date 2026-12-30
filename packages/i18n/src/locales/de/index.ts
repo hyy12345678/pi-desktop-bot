@@ -3760,6 +3760,8 @@ sklm: {
     "importAction": "Importieren",
     "importLater": "Später",
     "importDone": "{{imported}} Bot(s) importiert; {{skipped}} übersprungen.",
+    "importGroup": "Import aus dem PI-Bot-Plugin",
+    "importRowTitle": "{{count}} Bot(s) aus dem PI-Bot-Plugin können ins Team übernommen werden",
   },
 } satisfies EnglishCatalog;
 

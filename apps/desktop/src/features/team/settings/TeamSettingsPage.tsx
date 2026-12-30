@@ -6,7 +6,7 @@
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { TeamBot, TeamSettings } from "@pi-desktop/shared";
+import type { PiBotStoreStatus, TeamBot, TeamSettings } from "@pi-desktop/shared";
 import { IPC } from "@pi-desktop/shared";
 import { useAppStore } from "../../../stores/app-store";
 import { useTeamStore } from "../team-store";
@@ -46,11 +46,17 @@ export function TeamSettingsPage() {
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState<string | null>(null);
+  const [importStatus, setImportStatus] = useState<PiBotStoreStatus | null>(null);
+  const [importing, setImporting] = useState(false);
   const { armed, setArmed } = useArmedDelete();
 
   const reload = useCallback(() => {
     void teamApi.listDeletedBots().then(setDeleted).catch(() => setDeleted([]));
     void teamApi.getSettings().then(setSettings).catch(() => setSettings(null));
+    // The settings entry is the persistent import path: unlike the one-time
+    // onboarding card, it ignores the dismissed flag and shows whatever the
+    // plugin stores still hold (03-features §1.4).
+    void teamApi.piBotStoreStatus().then(setImportStatus).catch(() => setImportStatus(null));
   }, []);
 
   useEffect(() => {
@@ -138,6 +144,25 @@ export function TeamSettingsPage() {
       setSettings(next);
     } catch (error) {
       showToast(error instanceof Error ? error.message : String(error), { variant: "error" });
+    }
+  };
+
+  const importFromStore = async () => {
+    setImporting(true);
+    try {
+      const report = await teamApi.importPiBotStore();
+      showToast(
+        t("team.importDone", {
+          imported: report.imported.length,
+          skipped: report.skipped.length,
+        }),
+      );
+      await refreshBots();
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : String(error), { variant: "error" });
+    } finally {
+      setImporting(false);
+      reload();
     }
   };
 
@@ -286,6 +311,26 @@ export function TeamSettingsPage() {
           }
         />
       </CapabilityPanel>
+
+      {/* The persistent import path: visible whenever the plugin stores still
+          hold live records, even after the onboarding card was dismissed. */}
+      {importStatus?.available && importStatus.importable > 0 ? (
+        <>
+          <CapabilityGroupHeader label={t("team.importGroup")} count={1} />
+          <CapabilityPanel loading={false} refreshing={false} loadingLabel={t("common.loading")}>
+            <CapabilityRow
+              glyph={<IconBot size={16} />}
+              name={t("team.importRowTitle", { count: importStatus.importable })}
+              description={t("team.importBody")}
+              actions={
+                <Button size="sm" disabled={importing} onClick={() => void importFromStore()}>
+                  {t("team.importAction")}
+                </Button>
+              }
+            />
+          </CapabilityPanel>
+        </>
+      ) : null}
 
       {editor ? (
         <BotEditorSheet

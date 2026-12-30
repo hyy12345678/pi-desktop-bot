@@ -3757,6 +3757,8 @@ sklm: {
     "importAction": "Importar",
     "importLater": "Ahora no",
     "importDone": "{{imported}} bot(s) importados; {{skipped}} omitidos.",
+    "importGroup": "Importar del complemento PI Bot",
+    "importRowTitle": "{{count}} bot(s) del complemento PI Bot pueden unirse al equipo",
   },
 } satisfies EnglishCatalog;
 

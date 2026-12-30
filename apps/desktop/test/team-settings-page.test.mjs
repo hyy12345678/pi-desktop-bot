@@ -20,6 +20,7 @@ import { catalogs, flattenCatalog } from "@pi-desktop/i18n";
 import { IPC } from "@pi-desktop/shared";
 import { TeamSettingsPage } from "../../apps/desktop/src/features/team/settings/TeamSettingsPage";
 import { useTeamStore } from "../../apps/desktop/src/features/team/team-store";
+import { useAppStore } from "../../apps/desktop/src/stores/app-store";
 
 await i18n.use(initReactI18next).init({ lng: "en", keySeparator: false,
   resources: { en: { translation: flattenCatalog(catalogs.en) } },
@@ -34,6 +35,8 @@ useTeamStore.setState({ bots: [
 ], loaded: true });
 
 const calls = [];
+// The onboarding card was dismissed; the settings entry is the recovery path.
+let piBotImportable = 2;
 window.piDesktop = {
   on() { return () => {}; },
   async invoke(channel, input) {
@@ -47,6 +50,13 @@ window.piDesktop = {
     if (channel === IPC.invoke.teamSettingsSet) return reply({ settings: input });
     if (channel === IPC.invoke.teamBotRestore) return reply({ bot: { ...chief, id: "bot_3", name: "Old" } });
     if (channel === IPC.invoke.teamBotUpdate) return reply({ bot: { ...chief, role: input?.patch?.role } });
+    if (channel === IPC.invoke.teamImportPiBotStoreStatus) {
+      return reply({ status: { available: true, importable: piBotImportable, dismissed: true } });
+    }
+    if (channel === IPC.invoke.teamImportPiBotStore) {
+      piBotImportable = 0;
+      return reply({ report: { imported: [{ id: "bot_9", name: "Scout" }], skipped: [] } });
+    }
     return reply({ ok: true });
   },
 };
@@ -103,6 +113,25 @@ window.teamSettingsProbe = async () => {
   if (!restore) throw new Error("restore button missing");
   flushSync(() => { restore.click(); });
   await until(() => invoked(IPC.invoke.teamBotRestore).length === 1, "restore not sent");
+
+  // The import row is the persistent path: it shows even though the
+  // onboarding card was dismissed, and settles after importing.
+  await until(() => document.body.textContent.includes("Import from the PI Bot plugin"),
+    "import group missing for a dismissed store");
+  if (!document.body.textContent.includes("2 bot(s) from the PI Bot plugin can join the team")) {
+    throw new Error("importable count missing");
+  }
+  const importButton = [...document.querySelectorAll("button")]
+    .find((node) => node.textContent.trim() === "Import");
+  if (!importButton) throw new Error("import button missing");
+  flushSync(() => { importButton.click(); });
+  await until(() => invoked(IPC.invoke.teamImportPiBotStore).length === 1, "import not sent");
+  await until(() => invoked(IPC.invoke.teamImportPiBotStoreStatus).length >= 2, "status not refetched");
+  await until(() => !document.body.textContent.includes("Import from the PI Bot plugin"),
+    "import row stayed after importing");
+  if (!useAppStore.getState().toasts.some((toast) => toast.message.includes("Imported 1"))) {
+    throw new Error("import toast missing: " + JSON.stringify(useAppStore.getState().toasts));
+  }
 
   flushSync(() => rootNode.unmount());
   return { passed: true };

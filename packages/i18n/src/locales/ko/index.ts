@@ -3797,6 +3797,8 @@ importConfirm: "가져온 확장은 에이전트 프로세스 안에서 에이�
     importAction: "가져오기",
     importLater: "나중에",
     importDone: "뵿 {{imported}}개를 가져왔고 {{skipped}}개를 건너런습니다.",
+    importGroup: "PI Bot 플러길에서 가져오기",
+    importRowTitle: "PI Bot 플러길의 뵿 {{count}}개가 팀에 합류할 수 있습니다",
   },
 } satisfies EnglishCatalog;
 
