@@ -498,6 +498,8 @@ export function createHostRuntime({
       // reports are the only thing the page has to show while it runs. The
       // request's own answer is still the outcome.
       sendToRenderer(IPC.event.configSyncProgress, params);
+    } else if (method === "team.changed") {
+      sendToRenderer(IPC.event.teamChanged, params);
     }
   });
   h.onExit(({ code, signal, intentional }) => {

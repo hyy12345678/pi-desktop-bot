@@ -11,10 +11,12 @@ Last updated: 2026-12-29.
 
 The team works headlessly: host-core stores bots, the agent runtime gives a
 bot its identity and team tools, Electron main wires both into a session
-launch, and a bot's change to standing instructions waits for the user. **Nothing in the app opens the team yet**, so users see no change
-until the UI slice (P1c) lands.
+launch, and a bot's change to standing instructions waits for the user. The
+sidebar now has a Team section that lists the bots, opens a bot's
+conversation, and shows that conversation's bot header; team sessions are
+excluded from Recent, Projects, and search.
 
-Next: P1c, the sidebar Team section and bot conversation.
+Next: P1c-3, the details panel, Team settings, and onboarding.
 
 ## Phases
 
@@ -31,21 +33,21 @@ Next: P1c, the sidebar Team section and bot conversation.
 | P1a | host-core `team/` domain, `team.*` RPC, `SessionSummary.team` | Done, #6 |
 | P1b | Team tools, `team` system section, launch wiring, `e2e-team-p1` | Done, #7 |
 | P1c-1 | Approval card for a bot's instruction changes | Done, #8 |
-| P1c-2 | Sidebar Team section, bot conversation and header; team sessions out of Recent and Projects | Next |
-| P1c-3 | Details panel, Team settings, onboarding | Not started |
+| P1c-2 | Sidebar Team section, bot conversation and header; team sessions out of Recent and Projects | Done |
+| P1c-3 | Details panel, Team settings, onboarding | Next |
 | P1d | Import from the plugin prototype; retire the plugin | Not started |
 
 ## P1 acceptance ([05-roadmap.md](05-roadmap.md) §P1)
 
 | # | Criterion | State | Evidence |
 | --- | --- | --- | --- |
-| 1 | Opening the team shows Chief; Chief creates a reviewer bot with no settings detour | Headless only | `e2e-team-p1`; needs P1c |
-| 2 | The user chats with the new bot; it answers in its role | Headless only | `e2e-team-p1` (fixture model); needs P1c and a live check |
+| 1 | Opening the team shows Chief; Chief creates a reviewer bot with no settings detour | Renderer-ready | `e2e-team-p1`; sidebar section renders the roster, click opens the bot's conversation |
+| 2 | The user chats with the new bot; it answers in its role | Headless only | `e2e-team-p1` (fixture model); needs P1c-3 and a live check |
 | 3 | Identity and rules survive 10 compactions | Met | `e2e-team-p1` |
 | 4 | An ordinary bot calling `create_bot` gets `TEAM_FORBIDDEN` naming Chief | Met | `team::tests`, `e2e-team-p1` |
 | 5 | `update_bot` with rights fields is rejected | Met | `team::tests`, `e2e-team-p1` |
 | 6 | Profile edits apply next turn; a folder change starts a new part | Met in host and runtime | `team::tests`, `e2e-team-p1` |
-| 7 | Team sessions never appear in Recent or Projects | Open | P1c |
+| 7 | Team sessions never appear in Recent or Projects | Met in renderer | `session-origin-team.test.mjs`, `team-sidebar-section.test.mjs` |
 | 8 | Plugin store import binds existing bot sessions | Open | P1d |
 | 9 | No "tool not found" for team tools | Met | `e2e-team-p1` |
 
@@ -61,6 +63,7 @@ Next: P1c, the sidebar Team section and bot conversation.
 | 2026-12-29 | #6 | P1a: host-core team domain |
 | 2026-12-29 | #7 | P1b: runtime tools and identity, launch wiring, end-to-end test |
 | 2026-12-29 | #8 | P1c-1: instruction changes need the user's approval |
+| 2026-12-29 | — | P1c-2: sidebar Team section, bot conversation, header, list filtering (unmerged) |
 
 ## Decisions taken during implementation
 
@@ -89,6 +92,9 @@ Next: P1c, the sidebar Team section and bot conversation.
   the plugin is retired (P1d).
 - After a profile edit the old text stays in the transcript's first system
   message until the next compaction; the update is appended and labelled.
+- The Team section's run-state dot is the app store's `runningSessions`
+  flag only (a minimal P1c-2 read of "the bot is producing a reply"), not a
+  deeper per-bot busy signal.
 - Surfaces that still use the upstream name: [fork-delta.md](fork-delta.md).
 
 ## How to verify

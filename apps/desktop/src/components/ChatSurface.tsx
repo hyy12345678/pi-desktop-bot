@@ -17,6 +17,7 @@ import { headAsk } from "../lib/pending-asks";
 
 import { isRemoteSession } from "../lib/remote-session-safety";
 import { ResendConfirmDialog } from "../features/chat/transcript/ResendConfirmDialog";
+import { BotConversationHeader } from "../features/team/BotConversationHeader";
 const StableComposer = memo(Composer);
 
 function i18nHasError(t: (key: string) => string, code: string) {
@@ -169,6 +170,9 @@ export const ChatSurface = memo(function ChatSurface({
         </div>
       ) : null}
       <ConversationWidthHandles />
+      {activeSession?.team ? (
+        <BotConversationHeader sessionId={activeSession.id} />
+      ) : null}
       {showEmptyState ? (
         <div
           className="home-main-content"

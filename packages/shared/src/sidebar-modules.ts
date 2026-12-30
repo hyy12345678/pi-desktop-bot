@@ -19,6 +19,7 @@ export const SIDEBAR_MODULES = [
   { id: "sessions", group: "sessions" },
   { id: "sessionSort", group: "sessions", parent: "sessions" },
   { id: "newSession", group: "sessions", parent: "sessions" },
+  { id: "team", group: "sessions" },
   { id: "projects", group: "projects" },
   { id: "newProject", group: "projects", parent: "projects" },
   { id: "projectNewTask", group: "projects", parent: "projects" },

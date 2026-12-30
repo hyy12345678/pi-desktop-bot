@@ -357,6 +357,7 @@ export type SidebarModuleId =
   | "sessions"
   | "sessionSort"
   | "newSession"
+  | "team"
   | "projects"
   | "newProject"
   | "projectNewTask"

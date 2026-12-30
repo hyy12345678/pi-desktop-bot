@@ -26,6 +26,7 @@ import { registerComputerIpc } from "./computer-ipc";
 import { registerJevIpc } from "./jev-ipc";
 import { registerModesIpc } from "./modes-ipc";
 import { registerExpertsIpc } from "./experts-ipc";
+import { registerTeamIpc } from "./team-ipc";
 import type { ExpertServices } from "../experts";
 import type { ModeServices } from "../runtime/mode-services";
 import { createModeSkillRuntime } from "../runtime/mode-skills";
@@ -425,6 +426,7 @@ export function registerIpcHandlers(dependencies: RegisterIpcDependencies) {
       confirmations: dependencies.expertServices.confirmations,
     });
   }
+  registerTeamIpc({ registrar, getHost });
   registerComputerIpc({ registrar, getHost, publishGrant: publishComputerGrant });
   registerWorktreeIpc({
     registrar,

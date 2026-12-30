@@ -27,6 +27,7 @@ import { subscribeRemoteInteractions } from "../../lib/remote-interactions";
 import { startModesSync } from "../modes/modes-sync";
 import { startGoalsSync } from "../goals/goals-sync";
 import { startExpertsSync } from "../experts/experts-sync";
+import { startTeamSync } from "../team/team-sync";
 import { playNotificationChime } from "../../lib/notification-sound";
 import {
   clampSidebarWidth,
@@ -688,6 +689,7 @@ export function useAppShellRuntime() {
   useEffect(() => startModesSync(), []);
   useEffect(() => startGoalsSync(), []);
   useEffect(() => startExpertsSync(), []);
+  useEffect(() => startTeamSync(), []);
 
   // The Host owns the prompt queue (D375); mirror it whenever the visible
   // session changes so a reload or a switch shows the durable entries.

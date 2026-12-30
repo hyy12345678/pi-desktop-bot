@@ -286,6 +286,13 @@ export const PENDING_CHANNELS = {
   taskEnterPlan: "task/enterPlan",
   taskExitPlan: "task/exitPlan",
   taskStartGoal: "task/startGoal",
+  teamOpen: "team/open",
+  teamBotList: "team/bot/list",
+  teamBotGet: "team/bot/get",
+  teamBotCreate: "team/bot/create",
+  teamBotUpdate: "team/bot/update",
+  teamBotDelete: "team/bot/delete",
+  teamConversationOpen: "team/conversation/open",
   updatesGetState: "update/getState",
   updatesCheck: "update/check",
   updatesDownload: "update/download",
@@ -379,7 +386,7 @@ export const HOST_EVENT_TOPICS = {
 export const SESSION_EVENT_CHANNELS = [
   "pluginContextCardsChanged", "backgroundTasksChanged", "subagentsChanged", "extensionsUiPrompt",
   "extensionsStatus", "agentMessage", "agentQueueChanged", "providerContextChanged", "composerFileLines",
-  "composerBrowserElement", "plansChanged", "modesChanged", "goalsChanged", "expertsChanged", "sessionTaskChanged",
+  "composerBrowserElement", "plansChanged", "modesChanged", "goalsChanged", "expertsChanged", "teamChanged", "sessionTaskChanged",
   "todosChanged",
 ] as const satisfies readonly EventChannel[];
 
