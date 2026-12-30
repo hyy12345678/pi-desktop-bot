@@ -189,6 +189,7 @@ export function SettingsPage() {
       skills: <IconBookOpen size={14} />,
       mcp: <IconServer size={14} />,
       subagents: <IconSparkles size={14} />,
+      team: <IconBot size={14} />,
       projects: <IconArchive size={14} />,
       system: <IconMonitor size={14} />,
       sync: <IconCloudDown size={14} />,

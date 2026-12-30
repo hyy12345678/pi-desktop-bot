@@ -19,7 +19,13 @@ Agent mode only (host refuses Plan/Goal/mode changes), stays out of the tray,
 scheduled targets, empty-slot reuse and auto-archive, and the topbar neither
 renames nor moves it, showing its role instead.
 
-Next: P1c-3, the details panel, Team settings, and onboarding.
+The Team settings destination is open: the bot roster with its editor
+(name, role, color, instructions, model, folder, preset, Main), a restore
+list for soft-deleted bots, and the team default model a new bot gets when
+its creator names none.
+
+Next: the P1c-3 remainder — the bot details panel (work panel tab), the
+onboarding card, and the plugin import card.
 
 ## Phases
 
@@ -38,7 +44,8 @@ Next: P1c-3, the details panel, Team settings, and onboarding.
 | P1c-1 | Approval card for a bot's instruction changes | Done, #8 |
 | P1c-2 | Sidebar Team section, bot conversation and header; team sessions out of Recent and Projects | Done |
 | P1c-2b | A bot conversation is an Agent-mode-only surface: no Plan/Goal anywhere, no tray, no scheduled target, no empty-slot reuse, no auto-archive; topbar shows the role and neither renames nor moves it | Done |
-| P1c-3 | Details panel, Team settings, onboarding | Next |
+| P1c-3a | Team settings tab: roster + editor, restore, team default model (`team.settings.*`, `team.bot.restore/listDeleted`) | Done |
+| P1c-3b | Details panel (work panel tab), onboarding card, plugin import card | Next |
 | P1d | Import from the plugin prototype; retire the plugin | Not started |
 
 ## P1 acceptance ([05-roadmap.md](05-roadmap.md) §P1)
@@ -70,6 +77,7 @@ Next: P1c-3, the details panel, Team settings, and onboarding.
 | 2026-12-29 | #10 | P1c-2: sidebar Team section, bot conversation, header, list filtering |
 | 2026-12-30 | #10 | Chief conversation is created lazily on first open |
 | 2026-12-30 | #11 | P1c-2b: a bot conversation is an Agent-mode-only surface (host refusal, composer/tray/scheduled/slot/archive/topbar) |
+| 2026-12-30 | #12 | P1c-3a: Team settings tab with the bot editor, restore, and the team default model |
 
 ## Decisions taken during implementation
 
@@ -82,6 +90,8 @@ Next: P1c-3, the details panel, Team settings, and onboarding.
 | 2026-12-29 | Bot conversations get no `Task` tools and no `EnterPlanMode` | D4, and team sessions run in Agent mode |
 | 2026-12-30 | `team.open` persists the Chief bot row but not a session row; the conversation starts on the first `team.conversation.open` | `team.open` runs during renderer startup, and an eagerly created chief session changed the raw `session.list` count for fresh profiles, breaking the empty-slot reuse invariant (US-UI-11) |
 | 2026-12-29 | A bot changing any existing bot's standing instructions raises an approval card, in every permission mode, with no "allow for session" (user decision) | Text from a web page or file must not make itself permanent in a system prompt |
+| 2026-12-30 | A stale team default model (removed provider, missing credentials) falls back to the app default instead of failing `create_bot` | 03 §2.2 reserves `TEAM_MODEL_UNAVAILABLE` for a model the creator named explicitly; a stale stored default must not block team growth |
+| 2026-12-30 | P1c-3 splits: the settings tab first (P1c-3a), then the details panel and onboarding (P1c-3b) | The settings tab owns every user-only edit (§2.1) and needs its RPC surface; the panel and card read what it writes, and each PR stays reviewable |
 | 2026-12-30 | The uncommitted follow-up work found in the `feat/team-sidebar` worktree was re-landed on current `main` selectively: the Agent-mode lock and the surface exclusions were kept and adapted; its draft team store, sync, sidebar section and IPC (older shapes of what PR #10 landed) were dropped | Re-applying the draft versions would downgrade the reviewed PR #10 versions; only the main-missing behaviour is valuable |
 
 ## Open questions
@@ -113,6 +123,7 @@ pnpm --filter @pi-desktop/agent-runtime exec vitest run src/team
 node --test apps/desktop/test/team-*.test.mjs
 cargo build -p host-core --locked && pnpm test:e2e:team-p1
 pnpm test:e2e:team-ui
+node --test apps/desktop/test/team-settings-page.test.mjs
 ```
 
 `test:e2e:team-ui` runs the real desktop with a fixture model; on the macOS

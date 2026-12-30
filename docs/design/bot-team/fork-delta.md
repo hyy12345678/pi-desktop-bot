@@ -51,6 +51,10 @@ expected to conflict.
 | `apps/desktop/src/components/ConversationTopbar.tsx`, `apps/desktop/src/styles/chrome.css` | A bot conversation is not renamed or moved here; its role reads beside the name | Same | P1c-2 |
 | `apps/desktop/test/sidebar-modules-visibility.test.mjs` | The `team` module's visibility selector | Same | P1c-2 |
 
+| `packages/shared/src/{protocol.ts,racp/parity.ts,racp/parity.test.ts}`, `docs/adr/racp-unified-control.md` | Four `team/*` channels (`bot/restore`, `bot/listDeleted`, `settings/get`, `settings/set`); pending-channel cap 275 → 279 | Team settings tab (P1c-3a) | P1c-3a |
+| `apps/desktop/src/lib/settings-search.ts`, `apps/desktop/src/features/settings/{SettingsDestinationContent.tsx,SettingsPage.tsx}` | The `team` Settings destination (nav entry, tab rendering, icon) | Same | P1c-3a |
+| `packages/i18n/src/locales/*/index.ts` | `settings.nav.team`, `settings.team`, and the `team.*` editor/settings strings | Same | P1c-3a |
+
 | `crates/host-core/src/permissions.rs`, `rpc/mod.rs` | `create_full_preview_request`; `team.tools.execute` has no request budget | An instruction approval shows all the text and waits for the user | P1 |
 | `packages/shared/src/rpc-timeouts.ts` | `team.tools.execute` has no transport timeout | Same | P1 |
 | `apps/desktop/src/components/PermissionCard.tsx`, `apps/desktop/src/styles/messages.css` | Instruction-change presentation | Same | P1 |

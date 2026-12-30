@@ -11,6 +11,7 @@ pub mod migrations;
 mod models;
 mod parts;
 mod rights;
+mod settings;
 #[cfg(test)]
 mod tests;
 mod tools;
@@ -21,6 +22,7 @@ pub use parts::{
     attach, ensure_agent_mode, ensure_deletable, is_part, open_conversation, TeamBinding,
 };
 pub use rights::Actor;
+pub use settings::{SettingsPatch, TeamSettings};
 pub use tools::{ensure_unchanged, execute, instruction_change, InstructionChange};
 
 use crate::db::Database;
@@ -110,4 +112,28 @@ pub fn update_bot(
 pub fn delete_bot(db: &Database, actor: &Actor, id: &str) -> TeamResult<()> {
     migrations::require_available(db.conn())?;
     bots::delete(db, actor, id)
+}
+
+pub fn restore_bot(db: &Database, actor: &Actor, id: &str) -> TeamResult<Bot> {
+    migrations::require_available(db.conn())?;
+    bots::restore(db, actor, id)
+}
+
+pub fn list_deleted_bots(db: &Database) -> TeamResult<Vec<Bot>> {
+    migrations::require_available(db.conn())?;
+    bots::list_deleted(db)
+}
+
+pub fn get_settings(db: &Database) -> TeamResult<TeamSettings> {
+    migrations::require_available(db.conn())?;
+    settings::get(db)
+}
+
+pub fn set_settings(
+    db: &Database,
+    secrets: &crate::secrets::SecretStore,
+    patch: SettingsPatch,
+) -> TeamResult<TeamSettings> {
+    migrations::require_available(db.conn())?;
+    settings::set(db, secrets, patch)
 }

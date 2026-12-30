@@ -813,3 +813,99 @@ async fn a_bot_conversation_stays_in_agent_mode() {
         .await
         .unwrap();
 }
+
+#[test]
+fn a_new_bot_gets_the_team_default_model() {
+    let team = team();
+    let chief = team.chief();
+
+    let initial = get_settings(&team.app.db).unwrap();
+    assert_eq!(
+        initial,
+        TeamSettings {
+            default_model: None
+        }
+    );
+
+    let error = set_settings(
+        &team.app.db,
+        &team.app.secrets,
+        SettingsPatch {
+            default_model: Some("nope/none".into()),
+        },
+    )
+    .unwrap_err();
+    assert_eq!(error.code, "TEAM_MODEL_UNAVAILABLE");
+
+    let key = team.model_key();
+    let set = set_settings(
+        &team.app.db,
+        &team.app.secrets,
+        SettingsPatch {
+            default_model: Some(key.clone()),
+        },
+    )
+    .unwrap();
+    assert_eq!(set.default_model.as_deref(), Some(key.as_str()));
+
+    // A bot created without a named model gets the team default.
+    team.tool(&chief, "create_bot", json!({ "name": "A", "role": "R" }))
+        .unwrap();
+    let a = team.bot("A");
+    let session = a.session_id.unwrap();
+    assert_eq!(team.summary(&session).model_id.as_deref(), Some("m1"));
+
+    // Clearing the setting does not touch existing bots.
+    set_settings(
+        &team.app.db,
+        &team.app.secrets,
+        SettingsPatch {
+            default_model: Some(String::new()),
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        get_settings(&team.app.db).unwrap(),
+        TeamSettings {
+            default_model: None
+        }
+    );
+    assert_eq!(team.summary(&session).model_id.as_deref(), Some("m1"));
+}
+
+#[test]
+fn a_deleted_bot_comes_back_with_restore() {
+    let team = team();
+    let reviewer = team.create("Reviewer");
+    let session_id = reviewer.session_id.clone().unwrap();
+    let user = Actor::User;
+
+    delete_bot(&team.app.db, &user, &reviewer.id).unwrap();
+    assert!(!team.open().iter().any(|bot| bot.name == "Reviewer"));
+    let deleted = list_deleted_bots(&team.app.db).unwrap();
+    assert_eq!(deleted.len(), 1);
+    assert_eq!(deleted[0].name, "Reviewer");
+
+    // A live bot holding the name blocks the restore.
+    team.create("Reviewer");
+    let error = restore_bot(&team.app.db, &user, &deleted[0].id).unwrap_err();
+    assert_eq!(error.code, "TEAM_NAME_TAKEN");
+
+    // The name freed, the bot returns and its conversation continues as a
+    // new part; the deleted period stays archived.
+    let renamed = team.bot("Reviewer");
+    delete_bot(&team.app.db, &user, &renamed.id).unwrap();
+    let restored = restore_bot(&team.app.db, &user, &deleted[0].id).unwrap();
+    assert!(restored.session_id.is_none());
+    let new_session = open_conversation(&team.app.db, &restored.id).unwrap();
+    assert_ne!(new_session, session_id);
+
+    let error = restore_bot(&team.app.db, &user, "bot_none").unwrap_err();
+    assert_eq!(error.code, "TEAM_NOT_FOUND");
+
+    // Only the user restores; a bot is refused by rights, not by routing.
+    let bot_actor = Actor::Bot(Box::new(team.chief()));
+    delete_bot(&team.app.db, &user, &restored.id).unwrap();
+    let error = restore_bot(&team.app.db, &bot_actor, &restored.id).unwrap_err();
+    assert_eq!(error.code, "TEAM_FORBIDDEN");
+}

@@ -2,7 +2,7 @@
  * Renderer API for the bot team. Thin wrappers over the `team:*` IPC surface
  * (apps/desktop/electron/main/ipc/team-ipc.ts); all rules live in host-core.
  */
-import { IPC, type TeamBot } from "@pi-desktop/shared";
+import { IPC, type TeamBot, type TeamSettings } from "@pi-desktop/shared";
 import { invoke } from "../../lib/api";
 
 export const teamApi = {
@@ -13,8 +13,33 @@ export const teamApi = {
   getBot: (botId: string) =>
     invoke<{ bot: TeamBot }>(IPC.invoke.teamBotGet, { botId }).then((res) => res.bot),
 
+  /** Create and update carry the user-only fields (preset, Main) with them. */
+  createBot: (input: Record<string, unknown>) =>
+    invoke<{ bot: TeamBot }>(IPC.invoke.teamBotCreate, input).then((res) => res.bot),
+
+  updateBot: (botId: string, patch: Record<string, unknown>) =>
+    invoke<{ bot: TeamBot }>(IPC.invoke.teamBotUpdate, { botId, patch }).then((res) => res.bot),
+
+  deleteBot: (botId: string) =>
+    invoke<{ ok: true }>(IPC.invoke.teamBotDelete, { botId }).then((res) => res.ok),
+
   openConversation: (botId: string) =>
     invoke<{ sessionId: string }>(IPC.invoke.teamConversationOpen, { botId }).then(
       (res) => res.sessionId,
     ),
+
+  restoreBot: (botId: string) =>
+    invoke<{ bot: TeamBot }>(IPC.invoke.teamBotRestore, { botId }).then((res) => res.bot),
+
+  listDeletedBots: () =>
+    invoke<{ bots: TeamBot[] }>(IPC.invoke.teamBotListDeleted).then((res) => res.bots ?? []),
+
+  getSettings: () =>
+    invoke<{ settings: TeamSettings }>(IPC.invoke.teamSettingsGet).then((res) => res.settings),
+
+  setSettings: (patch: { defaultModel?: string }) =>
+    invoke<{ settings: TeamSettings }>(IPC.invoke.teamSettingsSet, patch).then(
+      (res) => res.settings,
+    ),
 };
+

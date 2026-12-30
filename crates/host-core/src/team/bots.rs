@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use super::rights::{self, Actor};
-use super::{models, parts, TeamError, TeamResult};
+use super::{models, parts, settings, TeamError, TeamResult};
 use crate::db::{now_ms, Database, REMOTE_PROJECT_PREFIX};
 use crate::secrets::SecretStore;
 use crate::sessions;
@@ -293,7 +293,12 @@ pub(super) fn create(
     )?;
     let model = match input.model.as_deref().map(str::trim) {
         Some(key) if !key.is_empty() => Some(models::resolve(db, secrets, key)?),
-        _ => None,
+        // The team default model (03-features §2.2), else the app default.
+        // A stored team default that is no longer ready falls back to the
+        // app default instead of failing the creation.
+        _ => settings::default_model(db)?
+            .as_deref()
+            .and_then(|key| models::resolve(db, secrets, key).ok()),
     };
     // A bot created without a folder works where its creator works.
     let folder = match (&input.folder, actor) {
@@ -467,6 +472,55 @@ pub(super) fn delete(db: &Database, actor: &Actor, id: &str) -> TeamResult<()> {
     )?;
     tx.commit()?;
     Ok(())
+}
+
+/// Soft-deleted bots the user can restore (03-features §2.6). Their parts are
+/// archived, so their conversation resumes as a new part on the next open.
+pub(super) fn list_deleted(db: &Database) -> TeamResult<Vec<Bot>> {
+    let sql = format!(
+        "{} ORDER BY b.deleted_at DESC, b.created_at",
+        BOT_SELECT.replace(
+            "WHERE b.deleted_at IS NULL",
+            "WHERE b.deleted_at IS NOT NULL"
+        )
+    );
+    let mut stmt = db.conn().prepare_cached(&sql)?;
+    let bots = stmt
+        .query_map([], from_row)?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(bots)
+}
+
+/// Bring a soft-deleted bot back (03-features §2.6). The archived parts of
+/// the deleted period stay archived; opening the conversation again starts
+/// the next part.
+pub(super) fn restore(db: &Database, actor: &Actor, id: &str) -> TeamResult<Bot> {
+    rights::may_delete(actor)?;
+    let deleted = db
+        .conn()
+        .prepare_cached("SELECT name FROM team_bots WHERE id = ?1 AND deleted_at IS NOT NULL")?
+        .query_row(params![id], |row| row.get::<_, String>(0))
+        .optional()?
+        .ok_or_else(|| {
+            TeamError::not_found("No deleted bot with this id. Only a deleted bot can be restored.")
+        })?;
+    ensure_name_free(db, &deleted, None)?;
+    let live: i64 = db.conn().query_row(
+        "SELECT COUNT(*) FROM team_bots WHERE deleted_at IS NULL",
+        [],
+        |row| row.get(0),
+    )?;
+    if live >= MAX_LIVE_BOTS {
+        return Err(TeamError::new(
+            "TEAM_LIMIT",
+            format!("The team already has {MAX_LIVE_BOTS} bots. Remove one first."),
+        ));
+    }
+    db.conn().execute(
+        "UPDATE team_bots SET deleted_at = NULL, updated_at = ?2 WHERE id = ?1",
+        params![id, now_ms()],
+    )?;
+    get(db, id)
 }
 
 /// A team that has no bot yet starts with its Main Bot.
