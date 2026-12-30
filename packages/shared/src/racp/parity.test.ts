@@ -18,7 +18,7 @@ import {
  * Lower this when channels gain an operation. Raising it needs a decision
  * (ADR racp-unified-control; team raise: ADR bot-team-core).
  */
-const MAX_PENDING_CHANNELS = 279;
+const MAX_PENDING_CHANNELS = 282;
 
 it("classifies every IPC channel exactly once", () => {
   const invoke = [

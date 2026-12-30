@@ -3750,6 +3750,14 @@ sklm: {
     "detailsMissing": "Ce bot n'est plus dans l'équipe.",
     "detailsContext": "Contexte",
     "detailsEdit": "Modifier dans les réglages de l'équipe",
+    "onboardingNoModelTitle": "Aucun modèle n'est prêt",
+    "onboardingNoModelBody": "Ajoutez un fournisseur avec une clé API pour que les bots puissent répondre.",
+    "onboardingOpenModels": "Ouvrir Paramètres → Modèles",
+    "importTitle": "Importer vos équipes PI Bot ?",
+    "importBody": "Les bots du plugin PI Bot peuvent rejoindre l'équipe et gardent leurs conversations.",
+    "importAction": "Importer",
+    "importLater": "Plus tard",
+    "importDone": "{{imported}} bot(s) importé(s) ; {{skipped}} ignoré(s).",
   },
 } satisfies EnglishCatalog;
 

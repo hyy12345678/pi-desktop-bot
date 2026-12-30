@@ -738,6 +738,70 @@
   }
 }
 
+/* Onboarding cards under the roster (03-features §1.2, §1.4). */
+
+.sidebar-team-cards {
+  display: grid;
+  gap: 6px;
+  padding: 4px 2px 6px;
+}
+
+.sidebar-team-card {
+  display: grid;
+  gap: 4px;
+  padding: 8px;
+  border: 1px solid var(--ds-border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--ds-bg-surface);
+}
+
+.sidebar-team-card-title {
+  margin: 0;
+  color: var(--ds-text-primary);
+  font-size: var(--text-md);
+  line-height: var(--leading-row);
+  font-weight: 600;
+}
+
+.sidebar-team-card-body {
+  margin: 0;
+  color: var(--ds-text-secondary);
+  font-size: var(--text-sm);
+  line-height: var(--leading-row);
+}
+
+.sidebar-team-card-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.sidebar-team-card-action {
+  flex: 0 1 auto;
+  padding: 3px 8px;
+  border: 1px solid var(--ds-border);
+  border-radius: var(--radius-sm);
+  background: var(--ds-bg-surface);
+  color: var(--ds-text-primary);
+  font-size: var(--text-sm);
+  line-height: var(--leading-row);
+  cursor: pointer;
+  transition: background var(--motion-duration-fast) var(--motion-ease-out);
+}
+
+.sidebar-team-card-action:hover:enabled {
+  background: var(--ds-bg-hover);
+}
+
+.sidebar-team-card-action:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.sidebar-team-card-action-quiet {
+  color: var(--ds-text-muted);
+}
+
 /* Bot conversation header ¡ª sits at the top of a team-bound chat surface. */
 
 .bot-conversation-header {

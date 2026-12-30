@@ -7,6 +7,7 @@
 
 mod bots;
 mod context;
+mod import;
 pub mod migrations;
 mod models;
 mod parts;
@@ -18,6 +19,10 @@ mod tools;
 
 pub use bots::{Bot, BotPatch, NewBot};
 pub use context::context_for_session;
+pub use import::{
+    dismiss_pi_bot_store, import_pi_bot_store, pi_bot_store_status, PiBotImportReport,
+    PiBotStoreStatus,
+};
 pub use parts::{
     attach, ensure_agent_mode, ensure_deletable, is_part, open_conversation, TeamBinding,
 };

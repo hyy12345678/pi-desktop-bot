@@ -3913,6 +3913,14 @@ importConfirm: "Imported extensions run inside the agent process with the same a
     detailsMissing: "This bot is no longer on the team.",
     detailsContext: "Context",
     detailsEdit: "Edit in Team settings",
+    onboardingNoModelTitle: "No model is ready",
+    onboardingNoModelBody: "Add a provider with an API key so your bots can answer.",
+    onboardingOpenModels: "Open Settings → Models",
+    importTitle: "Import your PI Bot teams?",
+    importBody: "Bots from the PI Bot plugin can join the team and keep their conversations.",
+    importAction: "Import",
+    importLater: "Not now",
+    importDone: "Imported {{imported}} bot(s); skipped {{skipped}}.",
   },
 } as const;
 

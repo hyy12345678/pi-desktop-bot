@@ -18,7 +18,7 @@ register(new URL("../apps/desktop/test/helpers/ts-import-hooks.mjs", import.meta
 const { teamContextForLaunch } = await import("../apps/desktop/electron/main/team/team-launch.ts");
 
 import assert from "node:assert/strict";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -83,7 +83,7 @@ const toolResults = (turnRequests) => (turnRequests.at(-1)?.messages ?? [])
   .filter((message) => message.role === "tool").map(text);
 
 try {
-  await withScenario("E2E-team-p1", async ({ host, workspace }) => {
+  await withScenario("E2E-team-p1", async ({ host, workspace, dataDir }) => {
     let stderr = "";
     const turns = new Map();
     const startSidecar = () => {
@@ -283,6 +283,33 @@ try {
       assert.ok(toolNames(plain[0]).includes("TaskList"));
       assert.equal(systemText(plain[0]).includes("Your identity in this team"), false);
       record("TEAM-P1-ordinary-session-unchanged");
+
+      // The plugin store import (03-features §1.4, 02-architecture §10): an
+      // existing session becomes a bot's part 1 and the store is untouched.
+      const pluginDir = join(dataDir, "plugins/data/local.pi-bot");
+      await mkdir(pluginDir, { recursive: true });
+      const pluginSession = (await createSession(host, workspace, "Plugin bot")).id;
+      const storePath = join(pluginDir, "bots.json");
+      const storeJson = JSON.stringify({ version: 1, bots: [{
+        id: "rec-scout", name: "Scout", role: "Explores", persona: "Explore first.",
+        ownerSessionId: "lead-1", sessionId: pluginSession,
+        createdAt: "2026-01-01T00:00:00.000Z", updatedAt: "2026-01-01T00:00:00.000Z",
+      }] });
+      await writeFile(storePath, storeJson);
+      const status = await host.call("team.import.piBotStoreStatus", {});
+      assert.equal(status.status.importable, 1);
+      const imported = await host.call("team.import.piBotStore", {});
+      assert.equal(imported.report.imported.length, 1);
+      const scout = (await bots()).find((bot) => bot.name === "Scout");
+      assert.equal(scout.sessionId, pluginSession);
+      const adopted = (await host.call("session.get", { id: pluginSession, messageLimit: 1 })).session;
+      assert.equal(adopted.team.botId, scout.id);
+      assert.equal(adopted.team.part, 1);
+      assert.equal(await readFile(storePath, "utf8"), storeJson, "the store file is untouched");
+      const again = await host.call("team.import.piBotStore", {});
+      assert.equal(again.report.imported.length, 0);
+      assert.equal(again.report.skipped[0].reason, "already-imported");
+      record("TEAM-P1-plugin-import-binds-part-1");
     } finally {
       await sidecar.dispose();
     }

@@ -3783,6 +3783,14 @@ importConfirm: "İçe aktarılan uzantılar ajan sürecinde, ajanın kendi araç
     detailsMissing: "Bu bot artık takımda değil.",
     detailsContext: "Bağlam",
     detailsEdit: "Takım ayarlarında düzenle",
+    onboardingNoModelTitle: "Henüz hazır model yok",
+    onboardingNoModelBody: "Botlar yanıt verebilsin diye API anahtarı olan bir sağlayıcı ekleyin.",
+    onboardingOpenModels: "Ayarlar → Modeller'i aç",
+    importTitle: "PI Bot ekiplerin içe aktarılsın mı?",
+    importBody: "PI Bot eklentisindeki botlar takıma katılabilir ve konuşmalarını korur.",
+    importAction: "İçe aktar",
+    importLater: "Şimdi değil",
+    importDone: "{{imported}} bot içe aktarıldı; {{skipped}} atlandı.",
   },
 } satisfies EnglishCatalog;
 
