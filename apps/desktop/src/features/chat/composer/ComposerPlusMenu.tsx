@@ -78,6 +78,10 @@ export function ComposerPlusMenu({
   const pendingSubmenuFocusRef = useRef<"experts" | "main" | null>(null);
 
   const isDraft = !sessionId;
+  // A bot always runs in Agent mode, so it offers no Plan or Goal task.
+  const botSession = useAppStore((s) =>
+    Boolean(s.sessions.find((session) => session.id === sessionId)?.team),
+  );
   const catalog = useExpertsStore((s) =>
     isDraft && !remoteWorkspace ? s.catalog : EMPTY_CATALOG,
   );
@@ -369,7 +373,7 @@ export function ComposerPlusMenu({
               <IconFileText size={14} aria-hidden="true" />
               <span className="flex-1 text-left">{t("chat.addFiles")}</span>
             </button>
-            {!remoteWorkspace ? (
+            {!remoteWorkspace && !botSession ? (
               <>
                 <div className="composer-menu-separator" role="separator" />
                 <div className="composer-plus-menu-section" aria-hidden="true">

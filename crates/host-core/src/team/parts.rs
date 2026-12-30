@@ -66,6 +66,17 @@ pub fn ensure_deletable(db: &Database, session_id: &str) -> TeamResult<()> {
     Ok(())
 }
 
+/// Bots run in Agent mode: Plan, Goal and custom modes are for ordinary
+/// sessions.
+pub fn ensure_agent_mode(db: &Database, session_id: &str) -> TeamResult<()> {
+    if is_part(db, session_id)? {
+        return Err(TeamError::forbidden(
+            "A bot's conversation runs in Agent mode. Use an ordinary session for Plan or Goal.",
+        ));
+    }
+    Ok(())
+}
+
 /// Create the next private part for a bot. The caller holds the transaction.
 pub(super) fn start(db: &Database, bot_id: &str) -> TeamResult<String> {
     let name: String = db.conn().query_row(

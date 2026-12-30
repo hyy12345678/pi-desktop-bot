@@ -1325,6 +1325,7 @@ export const ko = {
     sidebarSessionTime: "세션 시간",
     sidebarModules: "사이드바 모듈",
     sidebarModule: {
+      team: "팀",
       newTask: "새 작업",
       scheduled: "예약됨",
       pluginMarket: "플러그인 마켓",

@@ -1334,6 +1334,7 @@ deleteRunningSessionBlocked: "Stop the running session before deleting it.",
     sidebarSessionTime: "Session time",
     sidebarModules: "Sidebar modules",
     sidebarModule: {
+      team: "Team",
       newTask: "New task",
       scheduled: "Scheduled",
       pluginMarket: "Plugin marketplace",

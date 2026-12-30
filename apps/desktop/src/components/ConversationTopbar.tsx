@@ -4,6 +4,7 @@ import {
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
+import { useTeamBot } from "../features/team/use-team-bot";
 import { isRemoteSession } from "../lib/remote-session-safety";
 import { normalizeProjectPath } from "../lib/sidebar-session-groups";
 import {
@@ -119,8 +120,14 @@ export function ConversationTopbar({
   /* Scheduled runs and remote transcripts are host-owned: their titles are not
      editable from this desktop. */
   const canRename = Boolean(
-    activeSession && !isRemoteSession(activeSession) && !activeSession.scheduledRun,
+    activeSession &&
+      !isRemoteSession(activeSession) &&
+      !activeSession.scheduledRun &&
+      !activeSession.team,
   );
+  /* A bot's name, folder and history are managed by the team, not here. */
+  const botSession = Boolean(activeSession?.team);
+  const bot = useTeamBot(activeSession);
   const editing = editingId !== null && editingId === activeSession?.id;
 
   useEffect(() => {
@@ -267,7 +274,7 @@ export function ConversationTopbar({
           className="ct-title-wrap"
           title={editing ? undefined : breadcrumbTitle}
         >
-          {activeSession && !remoteSession ? (
+          {activeSession && !remoteSession && !botSession ? (
             <ConversationProjectMenu session={activeSession} project={project} />
           ) : project ? (
             <>
@@ -317,6 +324,7 @@ export function ConversationTopbar({
             </h1>
           )}
           {remoteSession && <span className="thread-item-source">{t("remote:remote")} · {activeSession?.remoteHostLabel}</span>}
+          {bot ? <span className="thread-item-source ct-bot-role">{bot.role}</span> : null}
         </div>
       </div>
 

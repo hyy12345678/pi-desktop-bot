@@ -1,4 +1,5 @@
-import { isAutomationSession } from "./session-origin";
+import type { SessionTeamBinding } from "@pi-desktop/shared";
+import { isAutomationSession, isTeamSession } from "./session-origin";
 
 /**
  * New Task empty-slot reuse (ADR 0113) and first-frame empty reveal (ADR 0154).
@@ -16,7 +17,12 @@ export const EMPTY_SESSION_WINDOW = {
 } as const;
 
 export function sessionIsReusableEmpty(
-  session: { messageCount: number; worktree?: unknown; scheduledRun?: boolean },
+  session: {
+    messageCount: number;
+    worktree?: unknown;
+    scheduledRun?: boolean;
+    team?: SessionTeamBinding;
+  },
   options: {
     running?: boolean;
     liveMessageCount?: number;
@@ -31,6 +37,8 @@ export function sessionIsReusableEmpty(
   // Automation transcripts (scheduled runs) are entered only from their
   // task view and must never be reused as an interactive empty slot (#1684).
   if (isAutomationSession(session)) return false;
+  // A bot that has not been spoken to yet is not an empty slot either.
+  if (isTeamSession(session)) return false;
   if (session.messageCount > 0) return false;
   if (options.running === true) return false;
   if ((options.liveMessageCount ?? 0) > 0) return false;
@@ -50,7 +58,13 @@ export function sessionIsReusableEmpty(
  * excluded because the host refuses to move it between projects.
  */
 export function sessionIsUnsentDraft(
-  session: { messageCount: number; worktree?: unknown; scheduledRun?: boolean; source?: string },
+  session: {
+    messageCount: number;
+    worktree?: unknown;
+    scheduledRun?: boolean;
+    team?: SessionTeamBinding;
+    source?: string;
+  },
   options: {
     running?: boolean;
     liveMessageCount?: number;

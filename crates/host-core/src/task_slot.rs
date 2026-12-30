@@ -111,6 +111,7 @@ pub fn enter_plan(
     session_id: &str,
     file_path: Option<&str>,
 ) -> Result<SessionTaskSlot> {
+    crate::team::ensure_agent_mode(db, session_id)?;
     let now = now_ms();
     let tx = db.conn().unchecked_transaction()?;
     let exists: bool = tx.query_row(
@@ -202,6 +203,7 @@ pub fn start_goal_with_budget(
     acceptance: Option<&str>,
     budget: GoalBudget,
 ) -> Result<(SessionTaskSlot, session_goals::SessionGoal)> {
+    crate::team::ensure_agent_mode(db, session_id)?;
     let tx = db.conn().unchecked_transaction()?;
     let exists: bool = tx.query_row(
         "SELECT EXISTS(SELECT 1 FROM sessions WHERE id = ?1 AND deleted_at IS NULL)",

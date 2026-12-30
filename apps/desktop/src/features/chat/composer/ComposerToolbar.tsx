@@ -148,6 +148,8 @@ export function ComposerToolbar({
   const strategy = useAppStore(state => state.settings?.contextStrategy);
   const enabled = useAppStore(state => state.settings?.contextCompaction?.enabled);
   const commit = useAppStore(state => state.setModelContextPercent);
+  const botSession = useAppStore(state =>
+    Boolean(state.sessions.find(session => session.id === workSessionId)?.team));
   const toolbar = (
     <div className="composer-toolbar">
       <div className="composer-left">
@@ -173,7 +175,8 @@ export function ComposerToolbar({
           onToggleTaskChip={onToggleTaskChip}
         />
         {localToolsAllowed ? <LiveVoiceControls t={t} workSessionId={workSessionId} /> : null}
-        <ComposerModePicker
+        {/* A bot always runs in Agent mode. */}
+        {botSession ? null : <ComposerModePicker
           t={t}
           mode={mode}
           planningLive={planningLive}
@@ -203,7 +206,7 @@ export function ComposerToolbar({
               });
             }
           }}
-        />
+        />}
         <ComposerPermissionPicker t={t} mode={mode}
           composerPermissionMode={composerPermissionMode}
           permissionOpen={permissionOpen} setPermissionOpen={setPermissionOpen}

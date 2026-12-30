@@ -1317,6 +1317,7 @@ export const ptBR = {
     sidebarSessionTime: "Horário da sessão",
     sidebarModules: "Módulos da barra lateral",
     sidebarModule: {
+      team: "Equipe",
       newTask: "Nova tarefa",
       scheduled: "Agendadas",
       pluginMarket: "Marketplace de plugins",

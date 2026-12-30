@@ -1320,6 +1320,7 @@ deleteRunningSessionBlocked: "請先停止執行中的會話，再刪除它。",
     sidebarSessionTime: "會話時間",
     sidebarModules: "側邊欄模組",
     sidebarModule: {
+      team: "團隊",
       newTask: "新任務",
       scheduled: "排程任務",
       pluginMarket: "外掛市集",

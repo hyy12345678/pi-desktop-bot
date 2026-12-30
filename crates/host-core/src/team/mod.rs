@@ -17,7 +17,9 @@ mod tools;
 
 pub use bots::{Bot, BotPatch, NewBot};
 pub use context::context_for_session;
-pub use parts::{attach, ensure_deletable, is_part, open_conversation, TeamBinding};
+pub use parts::{
+    attach, ensure_agent_mode, ensure_deletable, is_part, open_conversation, TeamBinding,
+};
 pub use rights::Actor;
 pub use tools::{ensure_unchanged, execute, instruction_change, InstructionChange};
 

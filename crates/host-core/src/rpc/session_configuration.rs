@@ -82,6 +82,10 @@ pub(super) async fn configure(
     let thinking_level = thinking_level_param(&params)?;
     let fast_mode = fast_mode_param(&params)?;
     let st = state.lock().await;
+    if mode != "agent" {
+        crate::team::ensure_agent_mode(&st.db, id)
+            .map_err(|e| rpc_err(1001, e.to_string(), e.code))?;
+    }
     check_model_precondition(&st, id, mode, &params)?;
     let prepared = modes_rpc::prepare_configure(&st, id, mode, &params)?;
     let session = sessions::configure_session_with_mode_snapshot(

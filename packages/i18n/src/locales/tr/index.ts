@@ -1326,6 +1326,7 @@ export const tr = {
     sidebarSessionTime: "Oturum saati",
     sidebarModules: "Kenar çubuğu modülleri",
     sidebarModule: {
+      team: "Ekip",
       newTask: "Yeni görev",
       scheduled: "Zamanlanmış",
       pluginMarket: "Eklenti pazarı",

@@ -35,7 +35,8 @@ const REFRESH_AFTER_INVOKE = new Set<string>([
 export function trayVisibleSessions(
   sessions: readonly SessionSummary[],
 ): SessionSummary[] {
-  return sessions.filter((session) => session.scheduledRun !== true);
+  // A bot's conversation is entered from the Team section, not from the tray.
+  return sessions.filter((session) => session.scheduledRun !== true && !session.team);
 }
 
 export function createTraySessions({
