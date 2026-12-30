@@ -2,6 +2,8 @@
 
 - Status: Accepted (2026-12-29)
 - Date: 2026-12-28
+- Amends: ADR racp-unified-control (decision 9: the pending-channel cap
+  rises 268 → 275 for the seven `team/*` channels)
 - Related: ADR 0237 (session orchestration stays in a plugin; workers
   cannot create workers), ADR 0239 (host-owned session collaboration
   messages), ADR 0254 (native Pi session continuation),
