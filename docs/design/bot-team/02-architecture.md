@@ -335,9 +335,9 @@ cap, a hop budget, and startup recovery. P2 builds `delegate_work` on it:
 
 | Need | Change |
 | --- | --- |
-| Delegation trees ("report up only after children settle") | `team_work.parent_work_id`; settlement of a parent waits for open children (team domain, on top of the collaboration settle hook) |
+| Delegation trees ("report up only after children settle") | `team_work.parent_work_id`; the collaboration settle hook asks the work domain (`holds_open_children` / `released_parents` in `team/work/receipts.rs`) before it sends a receipt: a parent whose message finished while a child is open holds its report, and the settle, cancel or startup recovery that closes the last child releases it — once, idempotent by the receipt's own reply uniqueness. The seam is those two queries from `settlement.rs`; plugin collaboration is untouched |
 | Ask back without blocking the target forever | `ask_back` creates a child work item toward the delegator and puts the asking work in `waiting` |
-| No infinite loops | Refuse a delegation that closes a wait cycle (graph check in `work.rs`); keep the collaboration hop budget as a second guard; pause a causal chain after 3 rounds without change and ask the user |
+| No infinite loops | Refuse a delegation that closes a wait cycle (graph check in `work.rs`); keep the collaboration hop budget as a second guard; pause a delegation whose exact brief has settled three identical rounds in a row (Continue / Cancel card, 03 §4.2) |
 | Results are not new requests | A result never starts work; a follow-up needs `follow_up_to` |
 | Busy target | Work queues behind the target's current turn (existing inbox and `turn_queue`); user messages to a busy bot are steer or queue (existing composer behaviour) |
 | Idempotency | `UNIQUE (from_bot_id, request_id)` |

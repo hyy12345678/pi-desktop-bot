@@ -14,7 +14,9 @@ use tokio::sync::{mpsc, Mutex};
 use super::{emit_notification, rpc_err, JsonRpcError};
 use crate::permissions::{PermissionDecision, PermissionRequestParams};
 use crate::state::AppState;
-use crate::team::{self, Actor, BotPatch, InstructionChange, NewBot, SettingsPatch, TeamError};
+use crate::team::{
+    self, Actor, BotPatch, DelegationLoop, InstructionChange, NewBot, SettingsPatch, TeamError,
+};
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -146,6 +148,79 @@ async fn confirm_instructions(
     }
 }
 
+/// The Continue / Cancel card of the no-change pause (03 §4.2): the same brief
+/// has settled with the same outcome three times, so the next round is the
+/// user's call. Same shape as the instruction card, including Stop
+/// withdrawing it.
+async fn confirm_delegation_loop(
+    state: &Arc<Mutex<AppState>>,
+    tx: &mpsc::UnboundedSender<String>,
+    p: &Tool,
+    paused: &DelegationLoop,
+) -> Result<(), JsonRpcError> {
+    let refused = || {
+        error(TeamError::new(
+            "TEAM_PAUSED",
+            format!(
+                "The user stopped the repeat: this brief has returned the same \
+                 outcome {} times. Ask them how to proceed instead of \
+                 delegating it again.",
+                paused.rounds
+            ),
+        ))
+    };
+    let (request, decision, mut stopped) = {
+        let mut st = state.lock().await;
+        let stopped = st
+            .register_tool_cancellation(&p.session_id, &p.tool_call_id, &p.tool_name)
+            .map_err(|code| rpc_err(1008, code.clone(), &code))?;
+        if *stopped.borrow() {
+            st.clear_tool_cancellation(&p.session_id, &p.tool_call_id, &p.tool_name);
+            return Err(refused());
+        }
+        let (request, decision) =
+            st.permissions
+                .create_full_preview_request(PermissionRequestParams {
+                    session_id: &p.session_id,
+                    turn_id: p.turn_id.as_deref(),
+                    tool_call_id: &p.tool_call_id,
+                    tool_name: &p.tool_name,
+                    args_preview: json!({
+                        "to": paused.to,
+                        "title": paused.title,
+                        "brief": paused.brief,
+                        "rounds": paused.rounds,
+                        "repeat": paused.repeat,
+                    }),
+                    reason: "The same delegated work keeps returning the same outcome",
+                    declared_risk: None,
+                    command_shell_id: None,
+                });
+        st.register_pending_permission(
+            &request.request_id,
+            &request.session_id,
+            &request.tool_call_id,
+        );
+        (request, decision, stopped)
+    };
+    emit_notification(tx, "permissions.request", json!(request)).await;
+    let approved = tokio::select! {
+        decision = decision => matches!(
+            decision,
+            Ok(PermissionDecision::AllowOnce | PermissionDecision::AllowSession)
+        ),
+        _ = stopped.changed() => false,
+    };
+    let mut st = state.lock().await;
+    st.cancel_pending_permission(&p.session_id, &p.tool_call_id);
+    st.clear_tool_cancellation(&p.session_id, &p.tool_call_id, &p.tool_name);
+    if approved {
+        Ok(())
+    } else {
+        Err(refused())
+    }
+}
+
 async fn execute_tool(
     state: Arc<Mutex<AppState>>,
     tx: &mpsc::UnboundedSender<String>,
@@ -158,6 +233,15 @@ async fn execute_tool(
     };
     if let Some(change) = &change {
         confirm_instructions(&state, tx, &p, change).await?;
+    }
+    // The no-change pause (03 §4.2): a delegation that would replay the same
+    // brief waits for the user's Continue before it runs.
+    let paused = {
+        let st = state.lock().await;
+        team::delegation_loop(&st.db, &p.session_id, &p.tool_name, &p.args).map_err(error)?
+    };
+    if let Some(paused) = &paused {
+        confirm_delegation_loop(&state, tx, &p, paused).await?;
     }
     let outcome = {
         let st = state.lock().await;

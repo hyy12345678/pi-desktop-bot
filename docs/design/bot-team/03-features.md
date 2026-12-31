@@ -163,7 +163,7 @@ The caller is the session's bot, or the user for renderer calls.
 
 | Tool | Behaviour |
 | --- | --- |
-| `delegate_work({ to, title, brief, request_id?, follow_up_to?, notify? })` | Creates work `W…` for another bot. Queues behind the target's current turn. Returns the work id. The result returns exactly once to the delegator as a completion turn (default) |
+| `delegate_work({ to, title, brief, request_id?, follow_up_to?, notify? })` | Creates work `W…` for another bot. Queues behind the target's current turn. Returns the work id and the collaboration message it rides. The result returns exactly once to the delegator as a completion turn (default). A brief that reads like file work, toward a bot with no working folder, carries a warning in the tool result at call time — the delegator learns before the round trip, not from a blocked report minutes later |
 | `ask_back({ work_id, question })` | From the worker to its delegator; the work goes to `waiting` until answered |
 | `answer_work({ work_id, answer })` | The delegator answers; the waiting work resumes |
 | `cancel_work({ work_id, reason })` | Delegator or Main Bot; settles as `cancelled`, does not wake the worker if it has not started |
@@ -172,20 +172,33 @@ The caller is the session's bot, or the user for renderer calls.
 
 ### 4.2 Rules
 
-- A result is reported upward only after all child work settles.
+- A result is reported upward only after all child work settles. The
+  collaboration settle hook asks the work domain before it sends a receipt
+  (02 §7.2): a parent whose message finished while a child is open holds
+  `running`, and the report fires when the settle, cancel or startup
+  recovery that closes the last child releases it — once, idempotent by the
+  receipt's own reply uniqueness.
 - A result is not a request: a bot that wants more work from the result's
   author uses `follow_up_to`.
 - A delegation that would close a wait cycle is refused with
   `TEAM_WORK_CYCLE`.
-- A causal chain that runs 3 rounds with no change (same revision, same
-  workspace digest, same outputs and errors) pauses and shows the user a
-  Continue / Cancel card.
+- A delegation whose exact brief toward one bot has settled three rounds in
+  a row with the same outcome — same state, same result or error text —
+  pauses before it runs and shows the user a Continue / Cancel card with the
+  repeated outcome; a round with a different outcome breaks the run. (The
+  design's original signal — same revision, same workspace digest — has no
+  persisted counterpart; the identical-brief trailing run is the honest
+  signal the table has. The chain's wider loops stay with the collaboration
+  hop budget.)
 - One route per work: delegating the same brief to the same bot both in a
   group and privately in one turn is refused.
 - Delegated work runs in the target's **private** conversation unless it
   was delegated inside a group (then in the target's member session).
 - The user sees work as cards in both conversations ("Reviewer is working
-  on W12 for Chief" / "W12 from Chief").
+  on W12 for Chief" / "W12 from Chief"): the session message the work rides
+  renders the work id and its live state, joined through the collaboration
+  message id — a task message by its own id, a completion receipt by the
+  task it reports on.
 
 ## 5. Group chats (P3; tasks, todos, goals in P5)
 

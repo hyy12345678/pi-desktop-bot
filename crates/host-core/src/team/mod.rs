@@ -16,7 +16,10 @@ mod settings;
 #[cfg(test)]
 mod tests;
 mod tools;
-mod work;
+/// The work domain owns report timing for team traffic: the collaboration
+/// settle hook asks it, so a parent's receipt waits for open children
+/// (02-architecture §7.2, 03-features §4.2).
+pub mod work;
 
 pub use bots::{Bot, BotPatch, NewBot};
 pub use context::context_for_session;
@@ -34,7 +37,10 @@ pub use work::TEAM_PRINCIPAL;
 /// The team's kv namespace, shared by the store records the import reads and
 /// the lead bot's id.
 pub(super) const KV_NS: &str = "team";
-pub use tools::{ensure_unchanged, execute, instruction_change, InstructionChange};
+pub use tools::{
+    delegation_loop, ensure_unchanged, execute, instruction_change, DelegationLoop,
+    InstructionChange,
+};
 
 /// Work items for the user surface (work cards): one bot's, or the whole
 /// team's when no bot is named.

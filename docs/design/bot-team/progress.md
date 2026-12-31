@@ -63,7 +63,8 @@ settle, busy-target queuing, restart-mid-work recovery); see 05-roadmap.md
 | P2a | Host work domain (schema v2, tools, RPC, tests) | Done |
 | P2b | Delivery and waking (deliverable pull, claim, completion wake, stop) | Done |
 | P2b-2 | Workspace semantics: creator column (v3, lead backfill), folder awareness in the context, hardened delegation guidance | Done |
-| P2c–P8 | See the roadmap | Not started |
+| P2c | Work cards in both conversations, no-change pause (Continue / Cancel), folder-less delegation warning, parent reports after children, busy-queue and restart assertions | Done |
+| P2d–P8 | See the roadmap | Not started |
 
 ### P1 slices
 
@@ -82,6 +83,7 @@ settle, busy-target queuing, restart-mid-work recovery); see 05-roadmap.md
 | P2a | Host work domain: `team_work` (schema v2), `delegate_work`/`ask_back`/`answer_work`/`cancel_work`/`note_bot`/`list_work`, cycle refusal, derived states, `team.work.list/cancel` RPC | Done |
 | P2b | Delivery and waking: `TEAM_TOOL_NAMES` opens the ten tools, main's `team-delivery` service pulls `team.work.deliverable` on `team.changed` and dispatches through session collaboration (claim = exactly-once), notes ride the task's admission, `team.stop` interrupts the running turn, the team prompt teaches delegation, `e2e-team-p2` | Done |
 | P2b-2 | Workspace semantics: `team_bots.created_by_bot_id` (schema v3, lead backfill for pre-column bots), the team context carries every bot's working folder, the prompt tells folder-less bots to ask and leads to route file work by folder, `delegate`-first guidance | Done |
+| P2c | Work cards in both conversations (work id + live state joined by the collaboration message id), 3-identical-rounds pause as a Continue / Cancel approval card, folder-less delegation warning at call time, the settle hook holds a parent's report until its children settle, delegation hard rules in the prompt (named delegation is honoured even when the work looks done; blocked outcomes are reported, never silently redone), `e2e-team-p2` covers busy queue, parent tree, restart mid-work and the pause | Done |
 
 ## P1 acceptance ([05-roadmap.md](05-roadmap.md) §P1)
 
@@ -124,6 +126,8 @@ settle, busy-target queuing, restart-mid-work recovery); see 05-roadmap.md
 | 2026-12-31 | — | P2b live check found the delegation gap: the lead had no folder (blind Glob, asked the user) and did the work itself instead of delegating; recorded without a code PR, fixed in P2b-2 |
 | 2026-12-31 | #21 | P2b-2 workspace semantics: creator column (team schema v3, lead backfill), folder awareness in the team context and prompt, delegate-first guidance for hands-on work |
 | 2026-12-31 | #22 | Fix: the v3 backfill read the lead from `team_meta` instead of the `kv` table, so pre-column bots kept no creator; team schema v4 re-runs the adoption from the right source, and the bot editor now sends every field explicitly so "App default", "no working folder" and cleared instructions actually clear |
+| 2026-12-31 | — | P2b live checks: delegation happy path passed (Chief delegates, Coder wakes with its folder, the report returns, Chief credits the worker); the failure path exposed two prompt gaps — a blocked report was silently self-served without telling the user, and a re-delegation request was refused because "the work was already done" — both fixed by the P2c prompt rules |
+| 2026-12-31 | #23 | P2c work cards and reliability: session messages render the work id and live state in both conversations, a delegation that has settled three identical rounds asks the user before running again, a folder-less target with a file brief is warned at call time, the settle hook holds a parent's report for open children and releases it once, and the prompt binds the delegation rules the live runs showed missing |
 
 ## Decisions taken during implementation
 
@@ -176,6 +180,21 @@ settle, busy-target queuing, restart-mid-work recovery); see 05-roadmap.md
 - The Team section's run-state dot is the app store's `runningSessions`
   flag only (a minimal P1c-2 read of "the bot is producing a reply"), not a
   deeper per-bot busy signal.
+- A queued completion receipt that no one claimed before a restart is
+  closed `interrupted` by the startup fence (it is kept as data, but never
+  wakes the delegator). Surfaced while writing the P2c restart assertion;
+  receipt durability is a batches/`turn_queue` question, not a work-domain
+  one.
+- A deferred parent report carries the parent's turn-end text, which may
+  predate the child's outcome; the parent can follow up to its delegator
+  after its post-child turn, but the receipt itself is not rewritten
+  (03 §4.2 records the timing as the contract).
+- The pause detects identical rounds of one exact brief toward one bot; a
+  loop whose briefs differ each round is caught only by the collaboration
+  hop budget.
+- `delegate_work`'s optional `work_dir` (02 §7.3) stays a P2 candidate:
+  the per-turn workspace root it needs crosses host, delivery, dispatch and
+  the runtime launch, which is its own slice.
 - Surfaces that still use the upstream name: [fork-delta.md](fork-delta.md).
 
 ## How to verify

@@ -212,7 +212,9 @@ try {
       // The worker's own prompt carries its folder too.
       const delegated = toolResults(delegation).join("\n");
       assert.match(delegated, /"delegated":"Reviewer"/);
-      assert.match(delegated, /"id":"W[0-9a-f]{12}","state":"queued"/);
+      assert.match(delegated, /"id":"W[0-9a-f]{12}"/);
+      assert.match(delegated, /"state":"queued"/);
+      assert.match(delegated, /"messageId":"[0-9a-f-]{36}"/, "the work carries the message the cards join by");
       assert.match(delegated, /"noted":"Reviewer"/);
       record("TEAM-P2-delegate-and-note-accepted");
 
@@ -287,7 +289,187 @@ try {
       const stopPending = await host.call("session.collaboration.pending", {});
       const stoppedReceipt = stopPending.messages.filter((message) => message.targetSessionId === chiefSessionId);
       assert.equal(stoppedReceipt.length, 1, "the cancellation reports back exactly once");
+      await deliveryTurn(chiefSessionId, stoppedReceipt[0].id);
       record("TEAM-P2-stop-cancels-queued-work");
+
+      /** The next approval card host-core raised (a team pause or a tool ask). */
+      const asked = new Set();
+      const nextCard = async () => {
+        for (let attempt = 0; attempt < 600; attempt += 1) {
+          const message = host.notifications.find((entry) =>
+            entry.method === "permissions.request" && !asked.has(entry.params.requestId));
+          if (message) {
+            asked.add(message.params.requestId);
+            return message.params;
+          }
+          await new Promise((resolve) => setTimeout(resolve, 25));
+        }
+        throw new Error(`no approval card appeared\n${stderr}`);
+      };
+      /** A worker's full round: claim the queued task, run it, settle it, so
+       * the delegator's report fires. */
+      const workRound = async (sessionId, messageId) => {
+        const claim = await host.call("session.beginTurn", { sessionId, sessionMessageId: messageId });
+        const requestsRun = await runTurn(sessionId, async () => ({ turnId: claim.turnId, prompt: {
+          content: claim.sessionMessage.content, sessionMessage: claim.sessionMessage.origin,
+        } }));
+        return { requests: requestsRun, settled: await host.call("session.collaboration.settle", { turnId: claim.turnId }) };
+      };
+      const pendingToward = async (sessionId) => (await host.call("session.collaboration.pending", {}))
+        .messages.filter((message) => message.targetSessionId === sessionId);
+      const workOf = async (title) => {
+        const work = (await host.call("team.work.list", {})).work.find((entry) => entry.title === title);
+        assert.ok(work, `work ${title} exists`);
+        return work;
+      };
+
+      // A delegation whose brief reads like file work, to a bot without a
+      // working folder, warns in the tool result at call time: the delegator
+      // learns before the round trip, not from a blocked report minutes later.
+      toolCalls.push({ name: "create_bot", args: { name: "Scout", role: "Reads files" } });
+      await userTurn(chiefSessionId, "Create a scout.");
+      const scout = (await bots()).find((bot) => bot.name === "Scout");
+      assert.ok(scout, "Scout was created");
+      assert.equal(scout.projectPath, workspaceFolder, "a bot created while the lead has a folder inherits it");
+      await host.call("team.bot.update", { botId: scout.id, patch: { folder: "" } });
+      toolCalls.push({ name: "delegate_work", args: {
+        to: "Scout", title: "Read the parser", brief: "Read src/utils/parser.ts and summarize it.",
+      } });
+      const warned = await userTurn(chiefSessionId, "Ask Scout to read the parser.");
+      assert.match(toolResults(warned).join("\n"), /no working folder/);
+      toolCalls.push({ name: "delegate_work", args: {
+        to: "Scout", title: "Think", brief: "Name three risks of this plan.",
+      } });
+      const calm = await userTurn(chiefSessionId, "Ask Scout to think.");
+      // The turn's own tool result only; earlier turns' results also ride the
+      // request history, so the last tool message is the one that matters.
+      const calmResults = toolResults(calm);
+      const thinkResult = JSON.parse(calmResults[calmResults.length - 1]);
+      assert.ok(!thinkResult.warnings, "a brief that names no files does not nag");
+      record("TEAM-P2-folderless-delegation-warns");
+      for (const entry of (await host.call("team.work.list", {})).work.filter((item) => item.toBot === "Scout")) {
+        await host.call("team.work.cancel", { workId: entry.id, reason: "scenario cleanup" });
+      }
+      assert.equal((await deliverable()).length, 0, "the scout tasks are cancelled");
+      // The cancellations report back like any settle: drain the receipts
+      // before the next scenario counts what the delegator heard.
+      for (let receipt = await pendingToward(chiefSessionId); receipt.length;
+           receipt = await pendingToward(chiefSessionId)) {
+        await deliveryTurn(chiefSessionId, receipt[0].id);
+      }
+
+      // Busy queue (acceptance #4) and the parent that reports only after its
+      // children settle (acceptance #3), in one tree.
+      toolCalls.push({ name: "create_bot", args: { name: "Tailor", role: "Sub reviews" } });
+      await userTurn(chiefSessionId, "Create Tailor.");
+      const tailor = (await bots()).find((bot) => bot.name === "Tailor");
+      assert.ok(tailor, "Tailor was created");
+
+      toolCalls.push({ name: "delegate_work", args: {
+        to: "Reviewer", title: "Long review", brief: "Review the whole parser slowly.",
+      } });
+      await userTurn(chiefSessionId, "Hand Reviewer a long review.");
+      const longReview = await workOf("Long review");
+      assert.equal(longReview.messageId, (await deliverable())[0].messageId, "the work carries the message the cards join by");
+      const claimedParent = await host.call("session.beginTurn", {
+        sessionId: reviewer.sessionId, sessionMessageId: longReview.messageId,
+      });
+      assert.equal((await deliverable()).length, 0, "the claimed task is no longer deliverable");
+
+      // The busy target queues the second task behind the running turn.
+      toolCalls.push({ name: "delegate_work", args: {
+        to: "Reviewer", title: "Queued review", brief: "A review that must wait.",
+      } });
+      await userTurn(chiefSessionId, "Hand Reviewer another review.");
+      const queuedReview = await workOf("Queued review");
+      assert.equal(queuedReview.state, "queued");
+      assert.equal((await deliverable()).length, 1);
+      assert.equal((await deliverable())[0].messageId, queuedReview.messageId);
+      record("TEAM-P2-busy-queue");
+
+      // Working the long review, Reviewer sub-delegates to Tailor: a child
+      // under the long review's work.
+      toolCalls.push({ name: "delegate_work", args: {
+        to: "Tailor", title: "Sub review", brief: "Check one function of the parser.",
+      } });
+      await runTurn(reviewer.sessionId, async () => ({ turnId: claimedParent.turnId, prompt: {
+        content: claimedParent.sessionMessage.content, sessionMessage: claimedParent.sessionMessage.origin,
+      } }));
+      const subReview = await workOf("Sub review");
+      assert.equal(subReview.parentWorkId, longReview.id, "the sub-review is the long review's child");
+      assert.equal(subReview.fromBot, "Reviewer");
+
+      // The parent's turn is done, but its report is held: the child is open.
+      const heldSettle = await host.call("session.collaboration.settle", { turnId: claimedParent.turnId });
+      assert.ok(!heldSettle.callback, "no report fires while the child is open");
+      assert.equal((await workOf("Long review")).state, "running", "the parent holds running");
+      assert.equal((await pendingToward(chiefSessionId)).length, 0, "the delegator heard nothing yet");
+
+      // The child settles and releases exactly one deferred parent report.
+      await workRound(tailor.sessionId, subReview.messageId);
+      assert.equal((await workOf("Sub review")).state, "completed");
+      const released = (await workOf("Long review"));
+      assert.equal(released.state, "completed", "the parent settles with its child");
+      const parentReport = await pendingToward(chiefSessionId);
+      assert.equal(parentReport.length, 1, "the deferred report fired exactly once");
+      assert.equal(parentReport[0].replyToMessageId, longReview.messageId);
+      await deliveryTurn(chiefSessionId, parentReport[0].id);
+      record("TEAM-P2-parent-waits-for-children");
+
+      // The queued review runs after the busy turn, as today's queue does.
+      await workRound(reviewer.sessionId, queuedReview.messageId);
+      assert.equal((await workOf("Queued review")).state, "completed");
+      assert.equal((await deliverable()).length, 0, "the queue drained");
+
+      // A host restart mid-work settles the running work exactly once
+      // (acceptance #1): the startup fence interrupts it and the delegator
+      // gets one receipt, not zero and not two.
+      toolCalls.push({ name: "delegate_work", args: {
+        to: "Reviewer", title: "Restart review", brief: "A review that will be interrupted.",
+      } });
+      await userTurn(chiefSessionId, "Hand Reviewer a review to interrupt.");
+      const restartReview = await workOf("Restart review");
+      await host.call("session.beginTurn", {
+        sessionId: reviewer.sessionId, sessionMessageId: restartReview.messageId,
+      });
+      await host.restart(PROTOCOL_VERSION);
+      assert.equal((await workOf("Restart review")).state, "failed", "the fence interrupted the running work");
+      const interruptedReport = await pendingToward(chiefSessionId);
+      assert.equal(interruptedReport.length, 1, "the interrupted work reported once");
+      assert.equal((await deliverable()).length, 0, "the interrupted task never becomes deliverable again");
+      await deliveryTurn(chiefSessionId, interruptedReport[0].id);
+      record("TEAM-P2-restart-settles-running-work-once");
+
+      // Three identical rounds pause the fourth (acceptance #5): the card
+      // names the repeat, Continue runs it, Cancel refuses it.
+      const repeatBrief = "Summarize the fixture.";
+      toolCalls.push({ name: "delegate_work", args: { to: "Tailor", title: "Repeat", brief: repeatBrief } });
+      toolCalls.push({ name: "delegate_work", args: { to: "Tailor", title: "Repeat", brief: repeatBrief } });
+      toolCalls.push({ name: "delegate_work", args: { to: "Tailor", title: "Repeat", brief: repeatBrief } });
+      await userTurn(chiefSessionId, "Run the repeat three times.");
+      for (let round = 0; round < 3; round += 1) {
+        const pull = (await deliverable()).find((entry) => entry.sessionId === tailor.sessionId);
+        assert.ok(pull, "the repeat task is queued");
+        await workRound(tailor.sessionId, pull.messageId);
+      }
+      toolCalls.push({ name: "delegate_work", args: { to: "Tailor", title: "Repeat", brief: repeatBrief } });
+      const cancelled = userTurn(chiefSessionId, "Run the repeat again.");
+      let card = await nextCard();
+      assert.equal(card.toolName, "delegate_work");
+      assert.equal(card.argsPreview.rounds, 3);
+      assert.match(String(card.argsPreview.repeat), /Fixture reply\./);
+      await host.call("permissions.resolve", { requestId: card.requestId, decision: "deny" });
+      assert.match(toolResults(await cancelled).join("\n"), /TEAM_PAUSED/);
+      assert.equal((await deliverable()).length, 0, "a cancelled pause queues nothing");
+
+      toolCalls.push({ name: "delegate_work", args: { to: "Tailor", title: "Repeat", brief: repeatBrief } });
+      const continued = userTurn(chiefSessionId, "Run the repeat again.");
+      card = await nextCard();
+      assert.equal(card.argsPreview.rounds, 3);
+      await host.call("permissions.resolve", { requestId: card.requestId, decision: "allow-once" });
+      assert.match(toolResults(await continued).join("\n"), /"delegated":"Tailor"/);
+      assert.equal((await deliverable()).length, 1, "the continued round queues its task");
+      record("TEAM-P2-no-change-pause");
 
       const everyToolResult = requests.flatMap((request) => request.messages)
         .filter((message) => message.role === "tool").map(text);

@@ -2032,6 +2032,45 @@
   font-weight: var(--font-weight-medium);
 }
 
+/* The work card (03 §4.2): the work id and its live state, in both the
+   worker's and the delegator's conversation. */
+.session-message-work {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 1px 8px;
+  border: 1px solid var(--ds-border-subtle);
+  border-radius: 999px;
+  color: var(--ds-text-secondary);
+  font-size: var(--text-xs);
+  line-height: 18px;
+}
+
+.session-message-work-state {
+  color: var(--ds-text-muted);
+}
+
+.session-message-work.is-running .session-message-work-state {
+  color: var(--ds-accent);
+}
+
+.session-message-work.is-running {
+  border-color: color-mix(in srgb, var(--ds-accent) 40%, transparent);
+}
+
+.session-message-work.is-waiting .session-message-work-state {
+  color: var(--ds-warning);
+}
+
+.session-message-work.is-completed .session-message-work-state {
+  color: var(--ds-success);
+}
+
+.session-message-work.is-failed .session-message-work-state,
+.session-message-work.is-cancelled .session-message-work-state {
+  color: var(--ds-danger);
+}
+
 .session-message-source {
   padding: 2px 0;
   min-width: 0;

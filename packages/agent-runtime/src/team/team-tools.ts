@@ -72,7 +72,7 @@ const definitions: Record<TeamToolName, Pick<AgentTool, "label" | "description" 
   delegate_work: {
     label: "Delegate Work",
     description:
-      "Create work for another bot: it is woken with the brief as its next turn, and the result returns to you exactly once when the work settles. Queues behind the target's current turn.",
+      "Create work for another bot: it is woken with the brief as its next turn, and the result returns to you exactly once when the work settles. Queues behind the target's current turn. A brief that has already returned the same outcome three times asks the user before it runs again.",
     parameters: Type.Object(
       {
         to: Type.String({ description: "Name of the bot that does the work." }),

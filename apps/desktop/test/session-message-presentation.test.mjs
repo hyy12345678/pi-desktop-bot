@@ -8,6 +8,7 @@ import { splitComposerDirectoryPrompt, splitInlineContent } from "@pi-desktop/sh
 import ts from "typescript";
 import { getExtraMessageAttachments } from "../src/features/chat/transcript/extra-attachments.ts";
 import { isRemoteSession, safeSessionSummary, sessionAllows } from "../src/lib/remote-session-safety.ts";
+import { workOfMessage, workStateKey } from "../src/features/team/work-card.ts";
 
 const t = (key, values) => values?.name ? `${key}: ${values.name}` : key;
 const store = {
@@ -18,6 +19,9 @@ const store = {
   showToast: () => {},
 };
 const useAppStore = (selector) => selector(store);
+/** The team works the message cards join against; per-test mutable. */
+let teamWorks = [];
+const useTeamStore = (selector) => selector({ works: teamWorks });
 const Icon = () => React.createElement("svg", { "aria-hidden": true });
 const TooltipButton = ({ children, ariaLabel, tooltip, ...props }) =>
   React.createElement("button", { ...props, "aria-label": ariaLabel ?? tooltip }, children);
@@ -42,6 +46,8 @@ function loadComponent(name, extras = {}) {
     "react/jsx-runtime": jsxRuntime,
     "react-i18next": { useTranslation: () => ({ t }) },
     "../../../stores/app-store": { useAppStore },
+    "../../../features/team/team-store": { useTeamStore },
+    "../../../features/team/work-card": { workOfMessage, workStateKey },
     "../../experts/experts-store": {
       useExpertsStore: (selector) => selector({ resolutions: {} }),
     },
@@ -56,7 +62,7 @@ function loadComponent(name, extras = {}) {
     "../../../lib/composer-command-source": { cachedSkillTitle: (_workspace, _mode, id) => id === "plugin/review" ? "Review" : undefined },
     "../../../components/Markdown": { Markdown: ({ source: text }) => text },
     "../../../components/icons": new Proxy({}, { get: () => Icon }),
-    "../../../components/ui": { TooltipButton, Button: ({ children, variant, ...props }) => React.createElement("button", props, children) },
+    "../../../components/ui": { TooltipButton, cx: (...names) => names.filter(Boolean).join(" "), Button: ({ children, variant, ...props }) => React.createElement("button", props, children) },
     "../DirectoryReferenceCard": { DirectoryReferenceCard: () => null },
     "./shared": shared,
     "./ResendConfirmDialog": { ResendConfirmDialog: () => null },
@@ -122,6 +128,23 @@ test("an attributed session message names its source and cannot be edited as hum
   assert.match(html, /Review the changes/);
   assert.match(html, /aria-label="chat.copy"/);
   assert.doesNotMatch(html, /chat.editMessage|chat.deleteMessage|chat.userMessage/);
+});
+
+test("a session message joined to work shows the work card with its live state", () => {
+  teamWorks = [{ id: "W123abc456def", messageId: "delivery-id", toBotId: "bot-2", toBot: "Reviewer",
+    title: "Review the parser", brief: "Check it.", state: "running", createdAt: 1 }];
+  try {
+    const html = render({ ...userMessage, sessionMessage: provenance });
+    assert.match(html, /W123abc456def/, "the work id is on the card");
+    assert.match(html, /sessionCollaboration.statusRunning/, "the live state labels the card");
+    assert.match(html, /is-running/, "the state styles the card");
+    // A message the works list does not know shows no card.
+    teamWorks = [];
+    const bare = render({ ...userMessage, sessionMessage: provenance });
+    assert.doesNotMatch(bare, /session-message-work\b/);
+  } finally {
+    teamWorks = [];
+  }
 });
 
 test("completion callbacks display as reports while keeping plain text untrusted", () => {

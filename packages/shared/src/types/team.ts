@@ -78,6 +78,12 @@ export type TeamWork = {
   toBotId: string;
   fromBot?: string;
   toBot: string;
+  /**
+   * The collaboration message the work rides. The renderer's work cards join
+   * a session message to its work through this id (03 §4.2): a task message
+   * by its own id, a completion receipt by its `replyToMessageId`.
+   */
+  messageId?: string;
   requestId?: string;
   followUpTo?: string;
   title: string;
