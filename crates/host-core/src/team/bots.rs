@@ -311,6 +311,10 @@ struct ValidatedBot {
     project_id: Option<i64>,
     preset: String,
     is_main: bool,
+    /// Who built the bot (02 §7): the creator's workspace access set covers
+    /// the current folders of the bots it created. NULL for the user and the
+    /// lead, who have no creator.
+    created_by_bot_id: Option<String>,
 }
 
 fn validate_new(
@@ -365,6 +369,10 @@ fn validate_new(
         project_id,
         preset,
         is_main: input.is_main.unwrap_or(false),
+        created_by_bot_id: match actor {
+            Actor::Bot(creator) => Some(creator.id.clone()),
+            Actor::User => None,
+        },
     })
 }
 
@@ -387,8 +395,9 @@ fn insert_validated(db: &Database, bot: &ValidatedBot) -> TeamResult<String> {
     db.conn().execute(
         "INSERT INTO team_bots (
             id, name, role, color, instructions, is_main, provider_id, model_id,
-            thinking_level, permission_mode, project_id, sort_section, created_at, updated_at
-         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?13)",
+            thinking_level, permission_mode, project_id, sort_section,
+            created_by_bot_id, created_at, updated_at
+         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?14)",
         params![
             id,
             bot.name,
@@ -402,6 +411,7 @@ fn insert_validated(db: &Database, bot: &ValidatedBot) -> TeamResult<String> {
             bot.preset,
             bot.project_id,
             bot.section,
+            bot.created_by_bot_id,
             now,
         ],
     )?;

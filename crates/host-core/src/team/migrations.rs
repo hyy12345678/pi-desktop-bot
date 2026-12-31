@@ -11,9 +11,10 @@ use rusqlite::{Connection, OptionalExtension};
 
 use super::TeamError;
 
-pub const TEAM_SCHEMA_VERSION: i64 = 2;
+pub const TEAM_SCHEMA_VERSION: i64 = 3;
 const SCHEMA_V1: &str = include_str!("schema.sql");
 const SCHEMA_V2: &str = include_str!("schema_v2.sql");
+const SCHEMA_V3: &str = include_str!("schema_v3.sql");
 
 /// Bring the team tables up to this build's version. A newer team version is
 /// left untouched: the rest of the app keeps working and the team reports
@@ -44,6 +45,24 @@ pub fn ensure(conn: &Connection, path: &Path) -> Result<()> {
     }
     if found < 2 {
         tx.execute_batch(SCHEMA_V2).context("team schema v2")?;
+    }
+    if found < 3 {
+        // SQLite has no "ADD COLUMN IF NOT EXISTS"; a crash before the version
+        // stamp commits must be able to re-run the step.
+        let has_creator: bool = tx.query_row(
+            "SELECT EXISTS (SELECT 1 FROM pragma_table_info('team_bots')
+             WHERE name = 'created_by_bot_id')",
+            [],
+            |row| row.get(0),
+        )?;
+        if !has_creator {
+            tx.execute_batch(
+                "ALTER TABLE team_bots ADD COLUMN created_by_bot_id TEXT
+                REFERENCES team_bots(id) ON DELETE SET NULL",
+            )
+            .context("team schema v3 column")?;
+        }
+        tx.execute_batch(SCHEMA_V3).context("team schema v3")?;
     }
     tx.execute(
         "INSERT INTO team_meta (key, value) VALUES ('schema_version', ?1)

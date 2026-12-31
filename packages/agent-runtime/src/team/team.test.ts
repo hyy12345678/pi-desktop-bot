@@ -84,10 +84,35 @@ describe("a bot's runtime", () => {
 
   it("teaches delegation instead of turning the bot away", () => {
     const prompt = teamPrompt(chief);
+    expect(prompt).toContain("You lead through delegation");
     expect(prompt).toContain("delegate it with delegate_work");
+    expect(prompt).toContain("Do the work yourself only when no teammate fits, or the user asked you personally");
+    expect(prompt).toContain("Route file work to a teammate whose working folder covers those files");
     expect(prompt).toContain("the result returns to you here exactly once");
     expect(prompt).toContain("Do not delegate work back along the chain");
     expect(prompt).not.toContain("Bots cannot message each other");
+  });
+
+  it("tells a folder-less bot to ask for a folder instead of guessing at files", () => {
+    const prompt = teamPrompt(chief);
+    expect(prompt).toContain("You have no working folder, so your file tools see no project files");
+    expect(prompt).toContain("ask the user to set your working folder in Team settings");
+    // A non-Main Bot is told a Main Bot can set it instead.
+    expect(teamPrompt(reviewer)).toContain("(a Main Bot can also set it for you)");
+  });
+
+  it("names the working folder of the bot and of each teammate", () => {
+    const prompt = teamPrompt({
+      bot: { ...chief.bot, folder: "/work/repo" },
+      roster: [
+        { name: "Reviewer", role: "Reviews diffs", isMain: false, folder: "/work/repo" },
+        { name: "Coder", role: "Writes code", isMain: false },
+      ],
+    });
+    expect(prompt).toContain("Your working folder is /work/repo");
+    expect(prompt).toContain("- Reviewer: Reviews diffs (works in /work/repo)");
+    expect(prompt).toContain("- Coder: Writes code");
+    expect(prompt).not.toContain("Coder: Writes code (works in");
   });
 
   it("leaves an ordinary session without team tools or a team section", () => {

@@ -35,7 +35,7 @@
 | Instructions | ≤ 8,000 chars; standing rules and working style | Same; a change made by a bot waits for the user's approval |
 | Model | Any configured, ready model, or "App default" | Same |
 | Thinking level | Only levels the model supports; others hidden | Same |
-| Working folder | A project the user has opened; changing it starts a new part once the conversation has messages (§2.5) | Main Bots, user |
+| Working folder | A project the user has opened; changing it starts a new part once the conversation has messages (§2.5). Absent on create = inherit the creator's folder; an explicit empty string = none (§2.2) | Main Bots, user — but a bot never changes its own folder: the change would roll the part its turn runs in |
 | Permission preset | Ask every time / Accept edits / Auto / Follow app default | **User only** |
 | Main Bot | On/off; at least one Main Bot must remain | **User only** |
 | Private | On/off (P6) | **User only** |
@@ -54,6 +54,23 @@ bots are created by the team domain, not by `spawn`:
 - A model named by a bot (in `create_bot` / `update_bot`) must be a
   configured, ready model; otherwise the tool fails with
   `TEAM_MODEL_UNAVAILABLE` and a message listing the valid model keys.
+
+**Working folder semantics (02 §7.3).** The three states a creation can
+leave a bot in:
+
+| `create_bot` call | Result |
+| --- | --- |
+| `folder` named | The named project (must be opened) |
+| `folder` absent | The creator's folder — inherited, so a lead's one setting covers its whole sub-team |
+| `folder: ""` (settings UI's "no folder") | None, explicitly |
+
+The creator is recorded (`created_by_bot_id`, team schema v3) and drives the
+workspace access rule: a bot's access set is its own folder plus the current
+folders of the bots it created, derived from live data — never a frozen
+snapshot. The team's system section tells every bot its own folder and each
+teammate's current folder: a folder-less bot asks the user for one instead
+of discovering an empty workspace through failed file reads, and a lead
+routes file work to the teammate whose folder covers it.
 
 ### 2.3 Conversation
 

@@ -48,9 +48,11 @@ their roles; the import card settled after importing and the plugin-era
 history (including its compaction marker) survived as part 1.
 
 Next: P2c — the work cards in both conversations (03 §4.2), the 3-round
-no-progress pause with Continue / Cancel, and the remaining P2 acceptance
-checks (parent reports after children settle, busy-target queuing,
-restart-mid-work recovery); see 05-roadmap.md §P2.
+no-progress pause with Continue / Cancel, `delegate_work`'s `work_dir`
+with the creator-based access set and an approval card for folders outside
+it, and the remaining P2 acceptance checks (parent reports after children
+settle, busy-target queuing, restart-mid-work recovery); see 05-roadmap.md
+§P2.
 
 ## Phases
 
@@ -60,6 +62,7 @@ restart-mid-work recovery); see 05-roadmap.md §P2.
 | P1 | Global team, bots, Chief, direct chat | Done |
 | P2a | Host work domain (schema v2, tools, RPC, tests) | Done |
 | P2b | Delivery and waking (deliverable pull, claim, completion wake, stop) | Done |
+| P2b-2 | Workspace semantics: creator column (v3, lead backfill), folder awareness in the context, hardened delegation guidance | Done |
 | P2c–P8 | See the roadmap | Not started |
 
 ### P1 slices
@@ -78,6 +81,7 @@ restart-mid-work recovery); see 05-roadmap.md §P2.
 | P1c-4 | Management completion: permanent lead (kv, refused delete/demote), sidebar "+" and row context menu, permanent delete of deleted bots (`team.bot.purge`) | Done |
 | P2a | Host work domain: `team_work` (schema v2), `delegate_work`/`ask_back`/`answer_work`/`cancel_work`/`note_bot`/`list_work`, cycle refusal, derived states, `team.work.list/cancel` RPC | Done |
 | P2b | Delivery and waking: `TEAM_TOOL_NAMES` opens the ten tools, main's `team-delivery` service pulls `team.work.deliverable` on `team.changed` and dispatches through session collaboration (claim = exactly-once), notes ride the task's admission, `team.stop` interrupts the running turn, the team prompt teaches delegation, `e2e-team-p2` | Done |
+| P2b-2 | Workspace semantics: `team_bots.created_by_bot_id` (schema v3, lead backfill for pre-column bots), the team context carries every bot's working folder, the prompt tells folder-less bots to ask and leads to route file work by folder, `delegate`-first guidance | Done |
 
 ## P1 acceptance ([05-roadmap.md](05-roadmap.md) §P1)
 
@@ -117,6 +121,8 @@ restart-mid-work recovery); see 05-roadmap.md §P2.
 | 2026-12-30 | #18 | P1c-4 management completion: permanent lead (kv identity, refused delete/demote, editor lock), sidebar "+" and row context menu, permanent delete of deleted bots (`team.bot.purge`) |
 | 2026-12-30 | #19 | P2a host work domain: `team_work` schema v2, six work tools with cycle refusal and derived states, `team.work.list/cancel` RPC; tools undeclared until P2b delivery |
 | 2026-12-31 | #20 | P2b delivery and waking: ten team tools declared, `team.work.deliverable` RPC, main's team-delivery service and `@team` dispatch exemption, claim-time note riding, `stop_bot` with runtime interrupt, delegation guidance in the team prompt, `e2e-team-p2` |
+| 2026-12-31 | — | P2b live check found the delegation gap: the lead had no folder (blind Glob, asked the user) and did the work itself instead of delegating; recorded without a code PR, fixed in P2b-2 |
+| 2026-12-31 | #21 | P2b-2 workspace semantics: creator column (team schema v3, lead backfill), folder awareness in the team context and prompt, delegate-first guidance for hands-on work |
 
 ## Decisions taken during implementation
 
@@ -141,6 +147,10 @@ restart-mid-work recovery); see 05-roadmap.md §P2.
 | 2026-12-31 | Notes ride a task at claim time, not at pull time: `begin_delivery` merges queued `@team` notes into the task row's turn input and marks them delivered, exactly one collaboration row binds the turn | The `turn_id` unique index allows one non-completion row per turn; merging at freeze keeps the transcript, provenance re-derivation and the receipt in agreement, and a read-only deliverable pull can never strand a note by stamping it early |
 | 2026-12-31 | A note alone never wakes anyone; it waits for the next task toward the same part | A note is FYI by design (03 §4.1); waking an idle bot for it spends a full turn on no work, and the exactly-once claim still delivers it with the very next task |
 | 2026-12-31 | The 3-turn no-progress pause moves to P2c with the work cards | The pause is visible as a card state; shipping the runtime counter without its surface would pause bots with nothing the user can see or resume |
+| 2026-12-31 | Workspace access is creator-based (own folder + current folders of created bots), not "all Main Bots read all", and Chief gets no exception | A sub-team's boundary must ring when crossed (one approval card), and coordination needs routing, not ambient read; boundaries that never prompt are decoration |
+| 2026-12-31 | The access set derives from current folder state, never a creation-time snapshot | The creator's relation is to the bot and its work, which move with the folder; deriving also avoids a permission ratchet (a moved-away folder leaves the set) |
+| 2026-12-31 | Pre-column bots backfill their creator to the lead on the v3 migration | The lead built the team in practice, so the backfill matches reality; a missing lead leaves them NULL, granting nothing |
+| 2026-12-31 | A bot cannot change its own working folder (kept from P1) and the prompt tells folder-less bots to ask the user — not to self-assign | Changing one's own folder rolls the part the turn runs in; the flow stays in conversation (the bot asks, the user sets once, inheritance covers the sub-team) and a folder-change approval card is a P2c candidate alongside `work_dir` |
 | 2026-12-30 | Permanent delete is only reachable from the Deleted list, as an armed second click, and cascades the bot's sessions and transcript files through the same cleanup `sessions::delete_session` uses | The two-step path keeps the reversible step always available; orphaning a purged bot's sessions would leak rows no surface can open |
 
 ## Open questions

@@ -15,6 +15,9 @@ pub struct ContextBot {
     pub role: String,
     pub is_main: bool,
     pub instructions: String,
+    /// The bot's working folder (03 §2), or none: the prompt turns this into
+    /// concrete guidance instead of the bot discovering an empty workspace.
+    pub folder: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -23,6 +26,9 @@ pub struct RosterEntry {
     pub name: String,
     pub role: String,
     pub is_main: bool,
+    /// Where this teammate works, so the lead can route file work to a bot
+    /// whose folder covers it (02 §7).
+    pub folder: Option<String>,
 }
 
 /// Live status is left out to keep the prompt cache stable; bots read it with
@@ -66,6 +72,7 @@ pub fn context_for_session(db: &Database, session_id: &str) -> TeamResult<Option
             name: other.name,
             role: other.role,
             is_main: other.is_main,
+            folder: other.project_path,
         })
         .collect();
     Ok(Some(TeamContext {
@@ -75,6 +82,7 @@ pub fn context_for_session(db: &Database, session_id: &str) -> TeamResult<Option
             role: bot.role,
             is_main: bot.is_main,
             instructions: bot.instructions,
+            folder: bot.project_path,
         },
         roster,
     }))
