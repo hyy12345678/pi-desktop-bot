@@ -23,13 +23,17 @@ function load(relative, imports) {
 // The real model helpers, not a stub: the opt-in flag has to survive the whole
 // way from `providers.list` through the plugin model list into the spawn
 // decision, and a hand-written stub would prove only the last step.
+// The linked worktree's node_modules resolve @pi-desktop/* to the primary
+// checkout's build; the branch's own dist is what the changed code needs.
+const shared = await import("../../../packages/shared/dist/index.js");
 const pluginAgentComplete = load("../electron/main/plugin-agent-complete.ts", {
   "@pi-desktop/agent-runtime": await import("@pi-desktop/agent-runtime"),
-  "@pi-desktop/shared": await import("@pi-desktop/shared"),
+  "@pi-desktop/shared": shared,
 });
 
 const { createSessionCollaborationService } = load("../electron/main/services/session-collaboration.ts", {
   "node:crypto": crypto,
+  "@pi-desktop/shared": shared,
   "../agent-host-bridge": { DESKTOP_PRINCIPAL: { kind: "desktop" } },
   "../plugin-agent-complete": pluginAgentComplete,
 });
@@ -241,6 +245,47 @@ test("an uncoded delivery failure persists the FAILED fallback code", async () =
   const { failures } = await drainBusyDelivery("message", new Error("Agent runtime restarted"));
   assert.equal(failures.length, 1);
   assert.equal(failures[0].params.error, "FAILED: Agent runtime restarted");
+});
+
+test("team traffic dispatches without an enabled plugin behind it", async () => {
+  const task = sessionMessage({ id: "team-task-1", pluginId: "@team", kind: "task" });
+  const host = createHost("host", (method, params) => {
+    if (method === "session.collaboration.message") return { message: task };
+    assert.fail(method);
+  });
+  const admissions = [];
+  const bridge = {
+    queue: { list: () => [] },
+    agentHost: {
+      async startTurn(_, request) {
+        admissions.push([request.sessionId, request.input.text, request.input.sessionMessageId]);
+        return { turn: { id: "turn-1", status: "queued" } };
+      },
+    },
+  };
+  const { service, logs } = createService({ host, bridge, pluginLoaded: false });
+  await service.deliverTeam([{ messageId: task.id, sessionId: task.targetSessionId, content: task.content, notes: 0 }]);
+  assert.deepEqual(admissions, [[task.targetSessionId, task.content, task.id]]);
+  assert.deepEqual(logs, []);
+  assert.deepEqual(methodCalls(host, "session.collaboration.fail"), []);
+});
+
+test("a disabled plugin's delivery still fails closed", async () => {
+  const message = sessionMessage({});
+  const host = createHost("host", (method, params) => {
+    if (method === "session.collaboration.pending") return { messages: [message] };
+    if (method === "session.collaboration.message") return { message };
+    if (method === "session.collaboration.fail") return {};
+    assert.fail(method);
+  });
+  const bridge = {
+    queue: { list: () => [] },
+    agentHost: { startTurn: async () => { throw new Error("must not start a turn"); } },
+  };
+  const { service, logs } = createService({ host, bridge, pluginLoaded: false });
+  await service.drain();
+  assert.equal(methodCalls(host, "session.collaboration.fail").length, 1);
+  assert.ok(logs.some((entry) => entry.message === "Session completion delivery is pending or failed"));
 });
 
 test("an invalid session message kind is rejected before any host send", async () => {

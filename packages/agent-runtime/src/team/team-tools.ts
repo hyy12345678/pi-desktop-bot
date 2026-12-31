@@ -69,6 +69,104 @@ const definitions: Record<TeamToolName, Pick<AgentTool, "label" | "description" 
       { additionalProperties: false },
     ),
   },
+  delegate_work: {
+    label: "Delegate Work",
+    description:
+      "Create work for another bot: it is woken with the brief as its next turn, and the result returns to you exactly once when the work settles. Queues behind the target's current turn.",
+    parameters: Type.Object(
+      {
+        to: Type.String({ description: "Name of the bot that does the work." }),
+        title: Type.String({ maxLength: 80, description: "One line naming the work." }),
+        brief: Type.String({
+          maxLength: 16_000,
+          description: "Self-contained instructions for the working bot, including where its result should go.",
+        }),
+        request_id: Type.Optional(
+          Type.String({
+            maxLength: 120,
+            description: "Your idempotency key: a retry with the same id returns the same work instead of creating a second one.",
+          }),
+        ),
+        follow_up_to: Type.Optional(
+          Type.String({ maxLength: 120, description: "Work id this continues, for tracing a chain." }),
+        ),
+        notify: Type.Optional(
+          Type.Boolean({ description: "False means no completion turn comes back; check with list_work instead." }),
+        ),
+      },
+      { additionalProperties: false },
+    ),
+  },
+  ask_back: {
+    label: "Ask Back",
+    description:
+      "Ask your delegator a question about work you hold. The work waits until they answer; the question wakes them once.",
+    parameters: Type.Object(
+      {
+        work_id: Type.String({ description: "Id of the work you hold." }),
+        question: Type.String({ maxLength: 16_000, description: "The question, self-contained." }),
+      },
+      { additionalProperties: false },
+    ),
+  },
+  answer_work: {
+    label: "Answer Work",
+    description:
+      "Answer a worker's ask_back on work you delegated. Their work leaves waiting and they are woken with your answer.",
+    parameters: Type.Object(
+      {
+        work_id: Type.String({ description: "Id of the waiting work." }),
+        answer: Type.String({ maxLength: 16_000, description: "The answer they need to continue." }),
+      },
+      { additionalProperties: false },
+    ),
+  },
+  cancel_work: {
+    label: "Cancel Work",
+    description:
+      "Cancel work you delegated (or, as a Main Bot, any work). Settles cancelled without waking a worker that has not started.",
+    parameters: Type.Object(
+      {
+        work_id: Type.String({ description: "Id of the work to cancel." }),
+        reason: Type.Optional(Type.String({ maxLength: 2_000, description: "Why it is cancelled." })),
+      },
+      { additionalProperties: false },
+    ),
+  },
+  note_bot: {
+    label: "Note Bot",
+    description:
+      "Send a silent note that rides the target's next turn input. It never wakes an idle bot and expects no reply.",
+    parameters: Type.Object(
+      {
+        to: Type.String({ description: "Name of the bot to note." }),
+        text: Type.String({ maxLength: 16_000, description: "The note, self-contained." }),
+      },
+      { additionalProperties: false },
+    ),
+  },
+  list_work: {
+    label: "List Work",
+    description:
+      "Open and recent work: what you delegated and what you hold. Scope team (Main Bots only) lists everyone's.",
+    parameters: Type.Object(
+      {
+        scope: Type.Optional(Type.String({ description: "mine (default) or team." })),
+      },
+      { additionalProperties: false },
+    ),
+  },
+  stop_bot: {
+    label: "Stop Bot",
+    description:
+      "Stop a bot's current turn and cancel its queued team work. Leave out `bot` to stop yourself. Only the bot itself or a Main Bot can stop a bot.",
+    parameters: Type.Object(
+      {
+        bot: Type.Optional(Type.String({ description: "Name of the bot to stop. Leave out for yourself." })),
+      },
+      { additionalProperties: false },
+    ),
+  },
 };
 
 export type TeamToolsOptions = {

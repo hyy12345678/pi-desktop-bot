@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { ThinkingLevel } from "@pi-desktop/shared";
+import { TEAM_PRINCIPAL, type TeamWorkDelivery } from "@pi-desktop/shared";
 import type {
   AgentStatus,
   AppSettings,
@@ -127,7 +128,7 @@ export function createSessionCollaborationService(deps: SessionCollaborationDepe
   }
 
   async function dispatch(
-    message: SessionCollaborationMessage,
+    message: Pick<SessionCollaborationMessage, "id" | "kind" | "targetSessionId"> & { dispatchId?: string },
     signal?: AbortSignal,
     delivery_: "queue" | "immediate" = "queue",
   ): Promise<SessionCollaborationDelivery> {
@@ -150,7 +151,11 @@ export function createSessionCollaborationService(deps: SessionCollaborationDepe
           await bridge.agentHost.refreshDeliveries(current.targetSessionId);
           return delivery(current);
         }
-        if (!deps.isPluginLoaded(current.pluginId)) fail("ABORTED", "The sending plugin is no longer enabled");
+        // Team traffic has no plugin to enable or disable; its authority is
+        // the host's team tool surface, not the plugin registry.
+        if (current.pluginId !== TEAM_PRINCIPAL && !deps.isPluginLoaded(current.pluginId)) {
+          fail("ABORTED", "The sending plugin is no longer enabled");
+        }
         // beginTurn rechecks the persisted authorization ceiling at execution,
         // including when a queued turn resumes after settings have changed.
         const started = await bridge.agentHost.startTurn(DESKTOP_PRINCIPAL, {
@@ -384,6 +389,28 @@ export function createSessionCollaborationService(deps: SessionCollaborationDepe
       await new Promise<void>((resolve) => setImmediate(resolve));
       await drain();
       deps.onChanged();
+    },
+    /**
+     * Wake the target bot for every queued team task. `dispatch` re-reads each
+     * message from the host, so a task already claimed by a racing turn is a
+     * no-op instead of a second delivery.
+     */
+    async deliverTeam(deliveries: TeamWorkDelivery[]): Promise<void> {
+      await Promise.all(deliveries.map(async (delivery) => {
+        try {
+          await dispatch({
+            id: delivery.messageId,
+            kind: "task",
+            targetSessionId: delivery.sessionId,
+          });
+        } catch (error) {
+          // A full inbox defers to the next team change; one failing task must
+          // not stop the others from waking their bots.
+          deps.log("Team work delivery is pending or failed", {
+            messageId: delivery.messageId, error: String(error),
+          });
+        }
+      }));
     },
     drain,
   };

@@ -47,8 +47,10 @@ with no settings detour; Reviewer and an imported RBot both answered in
 their roles; the import card settled after importing and the plugin-era
 history (including its compaction marker) survived as part 1.
 
-Next: P2 — bot-to-bot work (`team_work`, `stop_bot`, delegation tools,
-work cards; see 05-roadmap.md §P2).
+Next: P2c — the work cards in both conversations (03 §4.2), the 3-round
+no-progress pause with Continue / Cancel, and the remaining P2 acceptance
+checks (parent reports after children settle, busy-target queuing,
+restart-mid-work recovery); see 05-roadmap.md §P2.
 
 ## Phases
 
@@ -57,7 +59,8 @@ work cards; see 05-roadmap.md §P2).
 | P0 | Foundations and decisions | Done |
 | P1 | Global team, bots, Chief, direct chat | Done |
 | P2a | Host work domain (schema v2, tools, RPC, tests) | Done |
-| P2b–P8 | See the roadmap | Not started |
+| P2b | Delivery and waking (deliverable pull, claim, completion wake, stop) | Done |
+| P2c–P8 | See the roadmap | Not started |
 
 ### P1 slices
 
@@ -74,6 +77,7 @@ work cards; see 05-roadmap.md §P2).
 | P1d | Retire the plugin prototype (import landed in P1c-3c) | Done |
 | P1c-4 | Management completion: permanent lead (kv, refused delete/demote), sidebar "+" and row context menu, permanent delete of deleted bots (`team.bot.purge`) | Done |
 | P2a | Host work domain: `team_work` (schema v2), `delegate_work`/`ask_back`/`answer_work`/`cancel_work`/`note_bot`/`list_work`, cycle refusal, derived states, `team.work.list/cancel` RPC | Done |
+| P2b | Delivery and waking: `TEAM_TOOL_NAMES` opens the ten tools, main's `team-delivery` service pulls `team.work.deliverable` on `team.changed` and dispatches through session collaboration (claim = exactly-once), notes ride the task's admission, `team.stop` interrupts the running turn, the team prompt teaches delegation, `e2e-team-p2` | Done |
 
 ## P1 acceptance ([05-roadmap.md](05-roadmap.md) §P1)
 
@@ -112,6 +116,7 @@ work cards; see 05-roadmap.md §P2).
 | 2026-12-30 | #17 | Team settings import entry: the persistent recovery path after dismissing the onboarding card |
 | 2026-12-30 | #18 | P1c-4 management completion: permanent lead (kv identity, refused delete/demote, editor lock), sidebar "+" and row context menu, permanent delete of deleted bots (`team.bot.purge`) |
 | 2026-12-30 | #19 | P2a host work domain: `team_work` schema v2, six work tools with cycle refusal and derived states, `team.work.list/cancel` RPC; tools undeclared until P2b delivery |
+| 2026-12-31 | #20 | P2b delivery and waking: ten team tools declared, `team.work.deliverable` RPC, main's team-delivery service and `@team` dispatch exemption, claim-time note riding, `stop_bot` with runtime interrupt, delegation guidance in the team prompt, `e2e-team-p2` |
 
 ## Decisions taken during implementation
 
@@ -133,6 +138,9 @@ work cards; see 05-roadmap.md §P2).
 | 2026-12-30 | The work tools stay out of `TEAM_TOOL_NAMES` in P2a and join it in P2b together with the waking delivery | A declared tool whose work never starts (nothing wakes the target before P2b) would be a silent black hole for the model; every shipped increment stays honest |
 | 2026-12-30 | `stop_bot` moves from P2a to P2b | Stopping a running turn is a runtime action; host-side only the queued messages could be cancelled, which is half the tool |
 | 2026-12-30 | The parent of a delegation resolves from the turn: the collaboration message admitted for this turn names the work the caller is running | `delegate_work` takes no parent argument, so the tree follows the real execution chain and a model cannot forge a deeper parent |
+| 2026-12-31 | Notes ride a task at claim time, not at pull time: `begin_delivery` merges queued `@team` notes into the task row's turn input and marks them delivered, exactly one collaboration row binds the turn | The `turn_id` unique index allows one non-completion row per turn; merging at freeze keeps the transcript, provenance re-derivation and the receipt in agreement, and a read-only deliverable pull can never strand a note by stamping it early |
+| 2026-12-31 | A note alone never wakes anyone; it waits for the next task toward the same part | A note is FYI by design (03 §4.1); waking an idle bot for it spends a full turn on no work, and the exactly-once claim still delivers it with the very next task |
+| 2026-12-31 | The 3-turn no-progress pause moves to P2c with the work cards | The pause is visible as a card state; shipping the runtime counter without its surface would pause bots with nothing the user can see or resume |
 | 2026-12-30 | Permanent delete is only reachable from the Deleted list, as an armed second click, and cascades the bot's sessions and transcript files through the same cleanup `sessions::delete_session` uses | The two-step path keeps the reversible step always available; orphaning a purged bot's sessions would leak rows no surface can open |
 
 ## Open questions

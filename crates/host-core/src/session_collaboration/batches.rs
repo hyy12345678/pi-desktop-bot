@@ -24,18 +24,21 @@ pub(super) fn input(members: &[Message]) -> Result<DeliveryInput> {
     let mut origin = repository::origin(first);
     let mut content = first.content.clone();
     if members.len() > 1 {
+        // A freeze can mix completion receipts (each carries its source
+        // delivery) with team notes (plain FYI text toward the same part).
         let mut sources = Vec::with_capacity(members.len());
         for (index, member) in members.iter().enumerate() {
-            let reply = member
-                .reply_to_message_id
-                .as_ref()
-                .ok_or_else(|| anyhow!("INTERNAL: completion receipt has no source delivery"))?;
-            sources.push(json!({
-                "messageId": member.id,
-                "sourceSessionId": member.source_session_id,
-                "sourceTitle": member.source_title,
-                "replyToMessageId": reply,
-            }));
+            if member.kind == "completion" {
+                let reply = member.reply_to_message_id.as_ref().ok_or_else(|| {
+                    anyhow!("INTERNAL: completion receipt has no source delivery")
+                })?;
+                sources.push(json!({
+                    "messageId": member.id,
+                    "sourceSessionId": member.source_session_id,
+                    "sourceTitle": member.source_title,
+                    "replyToMessageId": reply,
+                }));
+            }
             if index != 0 {
                 if !content.ends_with('\n') {
                     content.push('\n');
@@ -44,7 +47,9 @@ pub(super) fn input(members: &[Message]) -> Result<DeliveryInput> {
                 content.push_str(&member.content);
             }
         }
-        origin["completionSources"] = json!(sources);
+        if !sources.is_empty() {
+            origin["completionSources"] = json!(sources);
+        }
     }
     Ok(DeliveryInput { content, origin })
 }
@@ -165,7 +170,14 @@ pub(super) fn dispatch_members(db: &Database, session_id: &str, key: &str) -> Re
     let members = if record.kind == "completion" {
         queued(db, key)?
     } else if record.status == "queued" {
-        vec![record]
+        // A team task freeze also carries the silent notes queued toward the
+        // same part (03 §4.1): they ride this admission instead of waking the
+        // bot on their own. Plugin deliveries stay one record per turn.
+        let mut members = vec![record.clone()];
+        if record.kind == "task" && record.plugin_id == crate::team::TEAM_PRINCIPAL {
+            members.extend(riding_notes(db, session_id)?);
+        }
+        members
     } else {
         vec![]
     };
@@ -175,6 +187,19 @@ pub(super) fn dispatch_members(db: &Database, session_id: &str, key: &str) -> Re
         ));
     }
     Ok(members)
+}
+
+/// Silent queued notes toward the same part, in arrival order. Read inside
+/// the same transaction as the freeze, so membership cannot change mid-claim.
+pub(super) fn riding_notes(db: &Database, session_id: &str) -> Result<Vec<Message>> {
+    let mut stmt = db.conn().prepare_cached(&format!(
+        "{} WHERE kind='message' AND status='queued' AND target_session_id=?1 ORDER BY created_at",
+        repository::SELECT
+    ))?;
+    let rows = stmt
+        .query_map([session_id], repository::row)?
+        .collect::<rusqlite::Result<_>>()?;
+    Ok(rows)
 }
 
 pub(crate) fn queue_content(db: &Database, session: &str, key: &str) -> Result<String> {

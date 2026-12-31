@@ -774,3 +774,94 @@ pub fn list_for_user(db: &Database, bot_id: Option<&str>) -> TeamResult<Value> {
     let works = resolve(db, rows)?;
     Ok(json!({ "work": works }))
 }
+
+/// `stop_bot` (03 §8): stop the bot's current turn; queued input stays. The
+/// host cancels the target's queued team work (which wakes nobody); the
+/// running turn is the runtime's to interrupt, so the result carries the
+/// active part and its turn for main to stop.
+pub fn stop(db: &Database, session_id: &str, to: Option<&str>) -> TeamResult<Value> {
+    let caller = bot_of_session(db, session_id)?
+        .ok_or_else(|| TeamError::forbidden("Team tools work only in a bot's conversation."))?;
+    let target = match to.map(str::trim) {
+        Some(name) if !name.is_empty() => {
+            let bot = bots::get_by_name(db, name)?;
+            if bot.id != caller.id && !caller.is_main {
+                return Err(TeamError::forbidden(
+                    "Only the bot itself or a Main Bot can stop a bot.",
+                ));
+            }
+            bot
+        }
+        _ => caller.clone(),
+    };
+    // Cancel the queued team messages toward the target's part: they settle
+    // cancelled and their receipts report back, without waking the bot.
+    let part = parts::open_conversation(db, &target.id)?;
+    session_collaboration::handle(
+        db,
+        "session.collaboration.cancel",
+        &json!({ "sessionId": part, "pluginId": TEAM_PRINCIPAL }),
+    )
+    .map_err(|error| TeamError::new("TEAM_UNAVAILABLE", error.to_string()))?;
+    // The running turn, if any, is reported for the runtime to interrupt.
+    let running: Option<(String, Option<String>)> = db
+        .conn()
+        .prepare_cached(
+            "SELECT target_session_id, turn_id FROM session_collaboration_messages
+             WHERE target_session_id = ?1 AND status = 'running' AND plugin_id = ?2
+             ORDER BY updated_at DESC LIMIT 1",
+        )?
+        .query_row(params![part, TEAM_PRINCIPAL], |row| {
+            Ok((row.get(0)?, row.get(1)?))
+        })
+        .optional()?;
+    let (running_session, running_turn) = running.unwrap_or_else(|| (part.clone(), None));
+    Ok(json!({
+        "stopped": target.name,
+        "session": running_session,
+        "turn": running_turn,
+    }))
+}
+
+/// What main's team delivery asks for: every queued team task that should wake
+/// its target bot, with the silent notes toward the same conversation riding
+/// along in the same admission batch. A note alone never wakes anyone
+/// (03 §4.1); it waits for the next task toward that bot.
+pub fn deliverable(db: &Database) -> TeamResult<Value> {
+    let tasks: Vec<(String, String, String)> = db
+        .conn()
+        .prepare_cached(
+            "SELECT id, target_session_id, content FROM session_collaboration_messages
+             WHERE plugin_id = ?1 AND status = 'queued' AND kind = 'task'
+             ORDER BY created_at",
+        )?
+        .query_map(params![TEAM_PRINCIPAL], |row| {
+            Ok((row.get(0)?, row.get(1)?, row.get(2)?))
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    let mut deliveries = Vec::with_capacity(tasks.len());
+    let mut seen_targets = std::collections::HashSet::new();
+    for (task_id, target_session, content) in tasks {
+        // Notes ride the first queued task toward their part; a later task
+        // toward the same part delivers without them. The claim in
+        // begin_delivery freezes the actual membership.
+        let notes: i64 = if seen_targets.insert(target_session.clone()) {
+            db.conn()
+                .prepare_cached(
+                    "SELECT COUNT(*) FROM session_collaboration_messages
+                     WHERE plugin_id = ?1 AND status = 'queued' AND kind = 'message'
+                       AND target_session_id = ?2",
+                )?
+                .query_row(params![TEAM_PRINCIPAL, target_session], |row| row.get(0))?
+        } else {
+            0
+        };
+        deliveries.push(json!({
+            "messageId": task_id,
+            "sessionId": target_session,
+            "content": content,
+            "notes": notes,
+        }));
+    }
+    Ok(json!({ "deliveries": deliveries }))
+}
