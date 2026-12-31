@@ -2068,7 +2068,7 @@
 
 .session-message-work.is-failed .session-message-work-state,
 .session-message-work.is-cancelled .session-message-work-state {
-  color: var(--ds-danger);
+  color: var(--ds-error);
 }
 
 .session-message-source {
