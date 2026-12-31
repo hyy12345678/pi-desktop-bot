@@ -21,6 +21,7 @@ const { teamContextForLaunch } = await import("../apps/desktop/electron/main/tea
 
 import assert from "node:assert/strict";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { realpathSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -72,6 +73,10 @@ function record(id, detail = "") {
 const text = (message) => (typeof message.content === "string" ? message.content
   : (message.content ?? []).map((part) => part?.text ?? "").join("\n"));
 const toolNames = (request) => (request.tools ?? []).map((tool) => tool.function.name);
+/** The system prompt the model saw, including later section updates. */
+const systemText = (request) => request.messages
+  .filter((message) => message.role === "system" || message.role === "developer")
+  .map(text).join("\n");
 const toolResults = (turnRequests) => (turnRequests.at(-1)?.messages ?? [])
   .filter((message) => message.role === "tool").map(text);
 
@@ -166,7 +171,7 @@ try {
     try {
       const opened = await host.call("team.open", {});
       const chief = opened.bots[0];
-      const chiefSessionId = (await host.call("team.conversation.open", { botId: chief.id })).sessionId;
+      let chiefSessionId = (await host.call("team.conversation.open", { botId: chief.id })).sessionId;
 
       // The P2 work tools are declared alongside the P1 roster tools.
       toolCalls.push({ name: "list_work", args: {} });
@@ -178,6 +183,19 @@ try {
       assert.match(toolResults(roster).join("\n"), /"open":\[\]/);
       record("TEAM-P2-work-tools-declared", `${declared.length} tools`);
 
+      // Workspace awareness (P2b-2): the user opens the scenario workspace
+      // as a project and sets the lead's folder, the flow that used to
+      // dead-end with the bot blind-Globbing an empty workspace.
+      // host-core canonicalizes project paths (/var -> /private/var on macOS).
+      const workspaceFolder = realpathSync(workspace);
+      await host.call("projects.create", { path: workspace });
+      await host.call("team.bot.update", { botId: chief.id, patch: { folder: workspaceFolder } });
+      // A folder change rolls the conversation to a new part (03 §2.5), so the
+      // lead's session is re-opened before the context check.
+      chiefSessionId = (await host.call("team.conversation.open", { botId: chief.id })).sessionId;
+      const aware = await host.call("team.context.forSession", { sessionId: chiefSessionId });
+      assert.equal(aware.context.bot.folder, workspaceFolder);
+
       // Delegate plus a riding note: both tool calls run in one Chief turn.
       toolCalls.push({ name: "create_bot", args: { name: "Reviewer", role: "Reviews diffs" } });
       toolCalls.push({ name: "delegate_work", args: {
@@ -187,6 +205,11 @@ try {
       const delegation = await userTurn(chiefSessionId, "Create a reviewer and hand it the parser review.");
       const reviewer = (await bots()).find((bot) => bot.name === "Reviewer");
       assert.ok(reviewer, `Chief created the bot: ${toolResults(delegation).join(" | ")}`);
+      assert.match(systemText(delegation[0]), new RegExp(`Your working folder is ${workspaceFolder}`));
+      assert.equal(reviewer.projectPath, workspaceFolder, "a bot created without a folder works where its creator works");
+      record("TEAM-P2-folder-awareness-and-inheritance");
+
+      // The worker's own prompt carries its folder too.
       const delegated = toolResults(delegation).join("\n");
       assert.match(delegated, /"delegated":"Reviewer"/);
       assert.match(delegated, /"id":"W[0-9a-f]{12}","state":"queued"/);
@@ -225,6 +248,7 @@ try {
         content: claimed.sessionMessage.content, sessionMessage: claimed.sessionMessage.origin,
       } }));
       assert.match(toolResults(cycle).join("\n"), /TEAM_WORK_CYCLE/);
+      assert.match(systemText(cycle[0]), new RegExp(`Your working folder is ${workspaceFolder}`));
       assert.equal((await host.call("team.work.list", {})).work.find((entry) => entry.toBot === "Reviewer").state, "running", "the claimed work is running");
       record("TEAM-P2-cycle-refused");
 

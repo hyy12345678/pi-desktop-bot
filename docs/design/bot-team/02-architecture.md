@@ -342,6 +342,45 @@ cap, a hop budget, and startup recovery. P2 builds `delegate_work` on it:
 | Busy target | Work queues behind the target's current turn (existing inbox and `turn_queue`); user messages to a busy bot are steer or queue (existing composer behaviour) |
 | Idempotency | `UNIQUE (from_bot_id, request_id)` |
 
+### 7.3 Workspace access (decided with P2b-2)
+
+A bot's **workspace access set** is its own working folder plus the current
+folders of the bots it created (`team_bots.created_by_bot_id`, team schema
+v3). The rule the design landed on, after weighing the alternatives:
+
+- **Creator-based, not "every Main Bot reads everything"**: a sub-team's
+  workspaces are visible to its own lead and the user, not to every Main Bot.
+  Boundaries that never prompt are not boundaries.
+- **Derived from current state, not creation history**: when a child's
+  folder changes, the creator's access set follows; the old folder leaves
+  the set unless another child holds it. No permission ratchet.
+- **No Chief exception**: the permanent lead coordinates, and coordination
+  needs routing (text briefs), not ambient read. A cross-subtree delegation
+  asks the user once (approval card) instead of silently crossing.
+- **Chief is not privileged in power, only in existence**: every Main Bot
+  administers all bots (folder changes included) and builds its own
+  sub-team in its own workspace. Chief differs in lifecycle (permanent,
+  undeletable lead) and role (the default global entry point), not in
+  rights. The user keeps preset / Main / private / delete exclusively.
+
+Two flows this enables:
+
+- `create_bot` without a folder argument inherits the creator's folder
+  (already the P1 rule): setting the lead's folder once makes the whole
+  sub-team work there. An explicit folder wins; an explicit empty string
+  means none; the settings UI's "no folder" choice stays explicit.
+- `delegate_work` gains an optional `work_dir` (P2c, with the work cards):
+  the delegator attaches a folder from its access set and the worker's
+  delivery turn runs there; a folder outside the set raises a user
+  approval card. A bot cannot change its own folder while a turn runs
+  (its part would roll under it), so a folder-less bot asks the user —
+  or, for non-Main bots, a Main Bot — to set one.
+
+The team context tells each bot its own folder and every teammate's
+current folder, so a folder-less lead asks instead of blind-globbing an
+empty workspace, and a lead routes file work to a bot whose folder covers
+it.
+
 ## 8. Group chats
 
 The renderer's transcript has no author field (`UiMessageRole` is

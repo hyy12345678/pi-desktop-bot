@@ -1748,8 +1748,8 @@ fn a_version_one_team_upgrades_to_the_work_tables() {
                 |row| { row.get::<_, String>(0) }
             )
             .unwrap(),
-        "2",
-        "the reopen upgraded the team to version 2"
+        "3",
+        "the reopen upgraded the team to the current schema"
     );
     // The startup fence never replays an unclaimed operation: the queued
     // delegation is interrupted and settles failed, exactly as a restart
@@ -1922,4 +1922,170 @@ fn deliverable_lists_tasks_and_enrolls_the_riding_notes() {
         )
         .unwrap();
     assert_eq!(idle, "queued", "a note without a task never wakes anyone");
+}
+
+#[test]
+fn a_created_bot_records_its_creator_and_inherits_the_folder() {
+    let team = team();
+    let chief = team.chief();
+    let repo = team.folder("repo");
+    // Only the user sets the lead's own folder: a bot cannot roll the part
+    // its own turn runs in.
+    super::bots::update(
+        &team.app.db,
+        &team.app.secrets,
+        &Actor::User,
+        &chief.id,
+        BotPatch {
+            folder: Some(repo.clone()),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    // Absent folder: the bot works where its creator works (03 §2).
+    team.tool(
+        &chief,
+        "create_bot",
+        json!({ "name": "Coder", "role": "Writes code" }),
+    )
+    .unwrap();
+    let coder = team.bot("Coder");
+    assert_eq!(coder.project_path.as_deref(), Some(repo.as_str()));
+    let creator: Option<String> = team
+        .app
+        .db
+        .conn()
+        .query_row(
+            "SELECT created_by_bot_id FROM team_bots WHERE id = ?1",
+            params![coder.id],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(
+        creator.as_deref(),
+        Some(chief.id.as_str()),
+        "the creator is recorded"
+    );
+
+    // A bot the user creates directly has no creator.
+    let user_made = super::bots::create(
+        &team.app.db,
+        &team.app.secrets,
+        &Actor::User,
+        NewBot {
+            name: "Handmade".into(),
+            role: "Built in settings".into(),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let creator: Option<String> = team
+        .app
+        .db
+        .conn()
+        .query_row(
+            "SELECT created_by_bot_id FROM team_bots WHERE id = ?1",
+            params![user_made.id],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(
+        creator, None,
+        "the user's own bots grant no workspace access"
+    );
+}
+
+#[test]
+fn a_version_two_team_backfills_the_lead_as_creator() {
+    let mut team = team();
+    let _chief = team.chief();
+    team.create("Reviewer");
+    // Pretend this database predates the creator column, then reopen.
+    team.app
+        .db
+        .conn()
+        .execute(
+            "UPDATE team_meta SET value = '2' WHERE key = 'schema_version'",
+            [],
+        )
+        .unwrap();
+    team.app = AppState::open(team.data.path()).unwrap();
+    let bots = open(&team.app.db).unwrap();
+    let chief = bots.iter().find(|bot| bot.name == "Chief").unwrap();
+    let reviewer = bots.iter().find(|bot| bot.name == "Reviewer").unwrap();
+    let creator: Option<String> = team
+        .app
+        .db
+        .conn()
+        .query_row(
+            "SELECT created_by_bot_id FROM team_bots WHERE id = ?1",
+            params![reviewer.id],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(
+        creator.as_deref(),
+        Some(chief.id.as_str()),
+        "the lead adopted the pre-column bots"
+    );
+    let lead_creator: Option<String> = team
+        .app
+        .db
+        .conn()
+        .query_row(
+            "SELECT created_by_bot_id FROM team_bots WHERE id = ?1",
+            params![chief.id],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(lead_creator, None, "the lead has no creator");
+}
+
+#[test]
+fn the_context_tells_the_bot_where_everyone_works() {
+    let team = team();
+    let chief = team.chief();
+    let repo = team.folder("repo");
+    let other = team.folder("other");
+    super::bots::update(
+        &team.app.db,
+        &team.app.secrets,
+        &Actor::User,
+        &chief.id,
+        BotPatch {
+            folder: Some(repo.clone()),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    // Coder works elsewhere on purpose; Reviewer inherits the chief's folder.
+    team.tool(
+        &chief,
+        "create_bot",
+        json!({ "name": "Coder", "role": "Writes code", "folder": other }),
+    )
+    .unwrap();
+    team.tool(
+        &chief,
+        "create_bot",
+        json!({ "name": "Reviewer", "role": "Reviews diffs" }),
+    )
+    .unwrap();
+
+    let context = context_for_session(&team.app.db, chief.session_id.as_deref().unwrap())
+        .unwrap()
+        .unwrap();
+    assert_eq!(context.bot.folder.as_deref(), Some(repo.as_str()));
+    let coder = context
+        .roster
+        .iter()
+        .find(|bot| bot.name == "Coder")
+        .unwrap();
+    assert_eq!(coder.folder.as_deref(), Some(other.as_str()));
+    let reviewer = context
+        .roster
+        .iter()
+        .find(|bot| bot.name == "Reviewer")
+        .unwrap();
+    assert_eq!(reviewer.folder.as_deref(), Some(repo.as_str()));
 }

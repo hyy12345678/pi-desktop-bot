@@ -130,8 +130,16 @@ export type TeamContext = {
     role: string;
     isMain: boolean;
     instructions: string;
+    /** The bot's working folder (03 §2), absent when it has none. */
+    folder?: string;
   };
-  roster: Array<{ name: string; role: string; isMain: boolean }>;
+  roster: Array<{
+    name: string;
+    role: string;
+    isMain: boolean;
+    /** Where this teammate works, so the lead can route file work (02 §7). */
+    folder?: string;
+  }>;
 };
 
 /**
