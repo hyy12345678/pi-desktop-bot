@@ -1434,6 +1434,125 @@ fn delegation_enforces_the_open_work_cap() {
 }
 
 #[test]
+fn delegation_warns_when_the_target_cannot_see_files() {
+    let team = team();
+    let chief = team.chief();
+    team.create("Scout");
+
+    // A folder-less target with a file-bound brief warns at call time, so
+    // the delegator learns before the round trip (03 §4.1).
+    let warned = team
+        .tool_on_turn(
+            &chief,
+            None,
+            "delegate_work",
+            json!({ "to": "Scout", "title": "Read", "brief": "Read src/utils/parser.ts and report." }),
+        )
+        .unwrap();
+    let warnings = warned["warnings"].as_array().unwrap();
+    assert!(warnings.len() == 1, "one warning: {warnings:?}");
+    assert!(warnings[0].as_str().unwrap().contains("no working folder"));
+
+    // A brief that names no files does not nag: reasoning work is legitimate
+    // without a folder.
+    let calm = team
+        .tool_on_turn(
+            &chief,
+            None,
+            "delegate_work",
+            json!({ "to": "Scout", "title": "Think", "brief": "Name three risks of this plan." }),
+        )
+        .unwrap();
+    assert!(calm.get("warnings").is_none());
+
+    // A target whose folder covers the files is not warned about either.
+    team.tool(
+        &chief,
+        "update_bot",
+        json!({ "bot": "Scout", "folder": team.folder("scout") }),
+    )
+    .unwrap();
+    let settled = team
+        .tool_on_turn(
+            &chief,
+            None,
+            "delegate_work",
+            json!({ "to": "Scout", "title": "Read again", "brief": "Read src/main.rs and report." }),
+        )
+        .unwrap();
+    assert!(settled.get("warnings").is_none());
+}
+
+#[test]
+fn delegation_loop_detects_three_identical_rounds() {
+    let team = team();
+    let chief = team.chief();
+    team.create("Reviewer");
+    let session = chief.session_id.as_deref().unwrap();
+    let brief = json!({ "to": "Reviewer", "title": "Retry", "brief": "Summarize the parser." });
+    // `delegate_to` has its own fixed brief; the loop keys on the exact text.
+    let round = |team: &Team, chief: &Bot| -> String {
+        let result = team
+            .tool_on_turn(chief, None, "delegate_work", brief.clone())
+            .unwrap();
+        result["work"]["id"].as_str().unwrap().to_string()
+    };
+
+    // Two identical rounds is persistence, not a loop.
+    for _ in 0..2 {
+        let work_id = round(&team, &chief);
+        team.settle_message(&work_id, "completed", "The parser is fine.");
+        assert!(
+            super::tools::delegation_loop(&team.app.db, session, "delegate_work", &brief)
+                .unwrap()
+                .is_none()
+        );
+    }
+
+    // The third identical round arms the pause (03 §4.2).
+    let work_id = round(&team, &chief);
+    team.settle_message(&work_id, "completed", "The parser is fine.");
+    let paused = super::tools::delegation_loop(&team.app.db, session, "delegate_work", &brief)
+        .unwrap()
+        .expect("three identical rounds pause");
+    assert_eq!(paused.rounds, 3);
+    assert_eq!(paused.to, "Reviewer");
+    assert!(paused.repeat.contains("parser is fine"));
+
+    // A round with a different outcome breaks the spell: the user fixed
+    // something, so the next attempt is fresh work.
+    let work_id = round(&team, &chief);
+    team.settle_message(&work_id, "failed", "No file tools available.");
+    assert!(
+        super::tools::delegation_loop(&team.app.db, session, "delegate_work", &brief)
+            .unwrap()
+            .is_none()
+    );
+
+    // Three identical failures pause too: a bot that cannot start is also a
+    // spin, not only one that finishes. The earlier failed round joins this
+    // trailing run: four identical failure outcomes in a row.
+    for _ in 0..3 {
+        let work_id = round(&team, &chief);
+        team.settle_message(&work_id, "failed", "No file tools available.");
+    }
+    let paused = super::tools::delegation_loop(&team.app.db, session, "delegate_work", &brief)
+        .unwrap()
+        .expect("identical failures pause");
+    assert_eq!(
+        paused.rounds, 4,
+        "the trailing run of identical failures counts"
+    );
+
+    // A different tool never raises the card.
+    assert!(
+        super::tools::delegation_loop(&team.app.db, session, "list_work", &json!({}))
+            .unwrap()
+            .is_none()
+    );
+}
+
+#[test]
 fn ask_back_waits_and_the_answer_resumes_the_work() {
     let team = team();
     let chief = team.chief();

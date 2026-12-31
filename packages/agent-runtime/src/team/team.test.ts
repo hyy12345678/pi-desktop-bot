@@ -93,6 +93,22 @@ describe("a bot's runtime", () => {
     expect(prompt).not.toContain("Bots cannot message each other");
   });
 
+  it("binds the delegation rules the live runs showed missing", () => {
+    const prompt = teamPrompt(chief);
+    // A named teammate is delegated to even when the work looks done: the
+    // user's point may be the handoff itself (live case: "re-delegate to
+    // Coder" answered with "I already did this").
+    expect(prompt).toContain("delegate to that bot even if you or another bot already did similar work");
+    expect(prompt).toContain("Never refuse such a request because the work looks done");
+    // A blocked or failed worker is reported, never silently redone by the
+    // delegator (live case: the worker reported being blocked and the
+    // delegator finished the work itself without telling the user).
+    expect(prompt).toContain("If it failed or came back blocked, say so and name the blocker");
+    expect(prompt).toContain("never quietly redo delegated work yourself");
+    // The result is credited to the worker that produced it.
+    expect(prompt).toContain("tell the user plainly what came back and that the worker produced it");
+  });
+
   it("tells a folder-less bot to ask for a folder instead of guessing at files", () => {
     const prompt = teamPrompt(chief);
     expect(prompt).toContain("You have no working folder, so your file tools see no project files");

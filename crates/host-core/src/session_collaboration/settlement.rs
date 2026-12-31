@@ -173,7 +173,21 @@ pub fn settle_turn(db: &Database, turn_id: &str) -> Result<Option<Message>> {
         params![turn_id,outcome,report,error,now_ms()])?;
     let updated =
         repository::get(db, &message.id)?.ok_or_else(|| anyhow!("NOT_FOUND: settled message"))?;
-    let receipt = callback(db, &updated)?;
+    // A team parent's report is held while any child is open (03 §4.2). The
+    // team's work domain owns that timing; this layer only asks, so plugin
+    // collaboration is untouched.
+    let held = crate::team::work::holds_open_children(db, &updated.id)
+        .map_err(|error| anyhow!("INTERNAL: team report hold check: {error}"))?;
+    let receipt = if held { None } else { callback(db, &updated)? };
+    // The same settle can close the last open child of an earlier parent:
+    // release every held report that is due now.
+    for due in crate::team::work::released_parents(db)
+        .map_err(|error| anyhow!("INTERNAL: team report release: {error}"))?
+    {
+        if let Some(message) = repository::get(db, &due)? {
+            callback(db, &message)?;
+        }
+    }
     tx.commit()?;
     Ok(receipt)
 }
@@ -259,6 +273,14 @@ pub(super) fn cancel(db: &Database, input: &Value) -> Result<Value> {
             }
         }
     }
+    // Cancelled children also release held parent reports (03 §4.2).
+    for due in crate::team::work::released_parents(db)
+        .map_err(|error| anyhow!("INTERNAL: team report release: {error}"))?
+    {
+        if let Some(message) = repository::get(db, &due)? {
+            callback(db, &message)?;
+        }
+    }
     tx.commit()?;
     Ok(
         json!({"sessionId":id,"cancelled":true,"sessionRetained":true,
@@ -291,6 +313,15 @@ pub fn recover(db: &Database) -> Result<()> {
     };
     for id in interrupted {
         if let Some(message) = repository::get(db, &id)? {
+            callback(db, &message)?;
+        }
+    }
+    // Interrupted children release the parents that were holding their
+    // reports for them (03 §4.2); a restart must not strand a held report.
+    for due in crate::team::work::released_parents(db)
+        .map_err(|error| anyhow!("INTERNAL: team report release: {error}"))?
+    {
+        if let Some(message) = repository::get(db, &due)? {
             callback(db, &message)?;
         }
     }

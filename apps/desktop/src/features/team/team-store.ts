@@ -3,11 +3,14 @@
  * conversation header read from here; `team-sync.ts` keeps it fresh.
  */
 import { create } from "zustand";
-import type { TeamBot } from "@pi-desktop/shared";
+import type { TeamBot, TeamWork } from "@pi-desktop/shared";
 import { useAppStore } from "../../stores/app-store";
 import { teamApi } from "./team-api";
 
 let refreshSeq = 0;
+let worksSeq = 0;
+/** How many work items the transcript cards and lists keep in memory. */
+const MAX_WORKS = 200;
 
 /** What the Team settings page should open its editor on. */
 export type TeamEditorTarget = { kind: "new" } | { kind: "bot"; botId: string };
@@ -17,6 +20,11 @@ type TeamStoreState = {
   /** True once `team.open` has answered at least once, even with no bots. */
   loaded: boolean;
   /**
+   * The team's recent work, newest first: what the transcript work cards and
+   * the work lists read. Refreshed on team changes and turn boundaries.
+   */
+  works: TeamWork[];
+  /**
    * A one-shot editor request from another surface (the sidebar's "+" and
    * context menu, the New bot shortcut). The settings page consumes and
    * clears it when it opens its editor.
@@ -24,6 +32,9 @@ type TeamStoreState = {
   pendingEditor: TeamEditorTarget | null;
 
   refreshBots: () => Promise<void>;
+  refreshWorks: () => Promise<void>;
+  /** The work a session message belongs to, by the message it rides. */
+  workByMessage: (messageId: string | undefined) => TeamWork | undefined;
   botById: (botId: string | null | undefined) => TeamBot | undefined;
   /** Open a bot's conversation: list it, then select it. Shared by the
    * sidebar rows and the Open team shortcut. */
@@ -39,6 +50,7 @@ type TeamStoreState = {
 export const useTeamStore = create<TeamStoreState>((set, get) => ({
   bots: [],
   loaded: false,
+  works: [],
   pendingEditor: null,
 
   refreshBots: async () => {
@@ -50,6 +62,22 @@ export const useTeamStore = create<TeamStoreState>((set, get) => ({
     } catch {
       // Preserve the existing roster on transient IPC failure; never wipe.
     }
+  },
+
+  refreshWorks: async () => {
+    const seq = ++worksSeq;
+    try {
+      const works = await teamApi.listWork();
+      if (seq !== worksSeq) return;
+      set({ works: works.slice(0, MAX_WORKS) });
+    } catch {
+      // Cards keep the last known state on transient IPC failure.
+    }
+  },
+
+  workByMessage: (messageId) => {
+    if (!messageId) return undefined;
+    return get().works.find((work) => work.messageId === messageId);
   },
 
   botById: (botId) => {

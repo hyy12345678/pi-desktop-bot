@@ -8,6 +8,10 @@ import {
   InstructionChangeDetails,
   instructionChangeRequest,
 } from "../features/team/instruction-approval";
+import {
+  PausedDelegationDetails,
+  pausedDelegationRequest,
+} from "../features/team/paused-approval";
 import { Button } from "./ui";
 
 export function PermissionCard({
@@ -61,6 +65,8 @@ export function PermissionCard({
   );
   const risk = (permission.risk || "high") as "low" | "medium" | "high";
   const instructionChange = instructionChangeRequest(permission);
+  // The no-change pause (03 §4.2): Continue / Cancel instead of allow / deny.
+  const pausedLoop = instructionChange ? null : pausedDelegationRequest(permission);
 
   return (
     <section
@@ -89,6 +95,8 @@ export function PermissionCard({
       <div className="permission-card-prompt">
         {instructionChange ? (
           t("permission.teamInstructionsPrompt", { bot: instructionChange.bot })
+        ) : pausedLoop ? (
+          t("permission.teamLoopPrompt", { bot: pausedLoop.to, count: pausedLoop.rounds })
         ) : (
           <Trans
             i18nKey="permission.allowPrompt"
@@ -99,6 +107,8 @@ export function PermissionCard({
       </div>
       {instructionChange ? (
         <InstructionChangeDetails change={instructionChange} />
+      ) : pausedLoop ? (
+        <PausedDelegationDetails request={pausedLoop} />
       ) : (
         <>
           {permission.reason ? (
@@ -124,10 +134,10 @@ export function PermissionCard({
           disabled={resolving}
           onClick={() => void resolve("deny")}
         >
-          {t("permission.deny")}
+          {pausedLoop ? t("permission.teamCancel") : t("permission.deny")}
         </Button>
-        {/* Each instruction change is approved on its own. */}
-        {instructionChange ? null : (
+        {/* Each instruction change and each paused round is approved on its own. */}
+        {instructionChange || pausedLoop ? null : (
           <Button
             variant="secondary"
             disabled={resolving}
@@ -141,7 +151,9 @@ export function PermissionCard({
           disabled={resolving}
           onClick={() => void resolve("allow-once")}
         >
-          {t("permission.allowOnce")}
+          {pausedLoop
+            ? t("permission.teamLoopContinue")
+            : t("permission.allowOnce")}
         </Button>
       </div>
     </section>

@@ -279,7 +279,7 @@ pub fn execute(
     }
 }
 
-/// A change to a bot's standing instructions that the user has to approve.
+/// The approval host-core raises before a bot changes standing instructions.
 /// Text from a web page or a file could otherwise make itself permanent in a
 /// bot's system prompt.
 pub struct InstructionChange {
@@ -329,6 +329,49 @@ pub fn instruction_change(
         bot_name: target.name,
         current: target.instructions,
         proposed,
+    }))
+}
+
+/// The Continue / Cancel pause (03 §4.2): a delegation whose exact brief has
+/// already settled three times with the same outcome. The fields feed the
+/// approval card.
+pub struct DelegationLoop {
+    pub to: String,
+    pub title: String,
+    pub brief: String,
+    /// Identical settled rounds so far, including the ones the user saw.
+    pub rounds: usize,
+    /// The identical result or error text, truncated for the card.
+    pub repeat: String,
+}
+
+/// `Some` when this delegate_work would replay a brief that keeps returning
+/// the same outcome. The user confirms the next round instead of the chain
+/// spinning between two bots without anyone noticing.
+pub fn delegation_loop(
+    db: &Database,
+    session_id: &str,
+    tool: &str,
+    args: &Value,
+) -> TeamResult<Option<DelegationLoop>> {
+    if tool != "delegate_work" {
+        return Ok(None);
+    }
+    migrations::require_available(db.conn())?;
+    let caller = bot_of_session(db, session_id)?
+        .ok_or_else(|| TeamError::forbidden("Team tools work only in a bot's conversation."))?;
+    let input: DelegateArguments = arguments(args.clone())?;
+    let target = bots::get_by_name(db, &input.to)?;
+    let brief = input.brief.trim();
+    let Some((rounds, repeat)) = work::identical_rounds(db, &caller.id, &target.id, brief)? else {
+        return Ok(None);
+    };
+    Ok(Some(DelegationLoop {
+        to: target.name,
+        title: input.title,
+        brief: brief.to_string(),
+        rounds,
+        repeat,
     }))
 }
 
