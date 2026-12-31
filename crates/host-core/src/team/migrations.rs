@@ -11,10 +11,11 @@ use rusqlite::{Connection, OptionalExtension};
 
 use super::TeamError;
 
-pub const TEAM_SCHEMA_VERSION: i64 = 3;
+pub const TEAM_SCHEMA_VERSION: i64 = 4;
 const SCHEMA_V1: &str = include_str!("schema.sql");
 const SCHEMA_V2: &str = include_str!("schema_v2.sql");
 const SCHEMA_V3: &str = include_str!("schema_v3.sql");
+const SCHEMA_V4: &str = include_str!("schema_v4.sql");
 
 /// Bring the team tables up to this build's version. A newer team version is
 /// left untouched: the rest of the app keeps working and the team reports
@@ -63,6 +64,9 @@ pub fn ensure(conn: &Connection, path: &Path) -> Result<()> {
             .context("team schema v3 column")?;
         }
         tx.execute_batch(SCHEMA_V3).context("team schema v3")?;
+    }
+    if found < 4 {
+        tx.execute_batch(SCHEMA_V4).context("team schema v4")?;
     }
     tx.execute(
         "INSERT INTO team_meta (key, value) VALUES ('schema_version', ?1)
