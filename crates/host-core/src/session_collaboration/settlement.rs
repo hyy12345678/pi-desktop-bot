@@ -37,8 +37,26 @@ pub fn begin_delivery(
     ).optional()?;
     let ceiling = crate::turn_permissions::clamp(ceiling, admitted.as_deref());
     crate::turn_permissions::record(db.conn(), &turn, &ceiling)?;
-    for member in &members {
-        let changed = db.conn().execute("UPDATE session_collaboration_messages SET status='running',turn_id=?2,updated_at=?3 WHERE id=?1 AND status='queued'",params![member.id,turn,now_ms()])?;
+    let input = batches::input(&members)?;
+    // A team task freeze may carry silent notes (03 §4.1). Exactly one row
+    // binds the turn, so the task row absorbs the merged batch text — the
+    // transcript and provenance re-derive the same content — and each riding
+    // note settles as delivered without its own turn.
+    let riding = members.len() > 1 && members[0].kind != "completion";
+    for (index, member) in members.iter().enumerate() {
+        let changed = if riding && index == 0 {
+            db.conn().execute(
+                "UPDATE session_collaboration_messages SET status='running',turn_id=?2,content=?3,updated_at=?4 WHERE id=?1 AND status='queued'",
+                params![member.id, turn, input.content, now_ms()],
+            )?
+        } else if riding {
+            db.conn().execute(
+                "UPDATE session_collaboration_messages SET status='completed',updated_at=?2 WHERE id=?1 AND status='queued'",
+                params![member.id, now_ms()],
+            )?
+        } else {
+            db.conn().execute("UPDATE session_collaboration_messages SET status='running',turn_id=?2,updated_at=?3 WHERE id=?1 AND status='queued'",params![member.id,turn,now_ms()])?
+        };
         if changed != 1 {
             return Err(anyhow!(
                 "CONFLICT: session message already claimed or settled"
@@ -49,7 +67,6 @@ pub fn begin_delivery(
         "DELETE FROM turn_queue WHERE session_message_id=?1 AND session_id=?2",
         params![key, session],
     )?;
-    let input = batches::input(&members)?;
     tx.commit()?;
     Ok((turn, input, ceiling))
 }

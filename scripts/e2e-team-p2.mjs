@@ -1,0 +1,287 @@
+#!/usr/bin/env node
+/**
+ * Bot team P2 end to end, with no paid provider.
+ *
+ * Real: host-core's work domain, the production agent sidecar over stdio, and
+ * the delivery protocol main drives (deliverable pull → session.beginTurn
+ * claim → agent.prompt with the claimed origin → settle → completion back).
+ * The model is a local OpenAI-compatible SSE fixture that makes the tool calls
+ * queued for it.
+ *
+ * It proves the P2 acceptance basics: delegate_work wakes the worker with the
+ * brief exactly once, a riding note joins the same turn, the result returns to
+ * the delegator as a completion, a worker cannot delegate back up its own
+ * chain (TEAM_WORK_CYCLE), and stop_bot cancels queued work without waking
+ * the worker.
+ */
+import { register } from "node:module";
+
+register(new URL("../apps/desktop/test/helpers/ts-import-hooks.mjs", import.meta.url));
+const { teamContextForLaunch } = await import("../apps/desktop/electron/main/team/team-launch.ts");
+
+import assert from "node:assert/strict";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { createServer } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { AgentSidecar } from "../packages/host-runtime/dist/agent-sidecar.js";
+import { DEEPSEEK_MODELS } from "../packages/agent-runtime/node_modules/@earendil-works/pi-ai/dist/providers/deepseek.models.js";
+import { modelConfigFromPi } from "../packages/agent-runtime/dist/model-capabilities.js";
+import { PROTOCOL_VERSION } from "../packages/shared/dist/protocol.js";
+import { withScenario } from "./e2e/fixture.mjs";
+import { resolveHostBinary } from "./e2e/host.mjs";
+
+const root = await mkdtemp(join(process.env.PI_SCRATCH_DIR || tmpdir(), "team-p2-e2e-"));
+const requests = [];
+const toolCalls = [];
+const server = createServer(async (req, res) => {
+  let body = "";
+  for await (const chunk of req) body += chunk;
+  requests.push(JSON.parse(body));
+  res.writeHead(200, { "content-type": "text/event-stream" });
+  const call = toolCalls.shift();
+  const delta = call
+    ? { role: "assistant", tool_calls: [{ index: 0, id: `call-${requests.length}`, type: "function",
+      function: { name: call.name, arguments: JSON.stringify(call.args) } }] }
+    : { role: "assistant", content: "Fixture reply." };
+  for (const [value, finish] of [[delta, null], [{}, call ? "tool_calls" : "stop"]]) {
+    res.write(`data: ${JSON.stringify({ id: "fixture", model: "fixture", choices: [{ index: 0, delta: value, finish_reason: finish }] })}\n\n`);
+  }
+  res.end("data: [DONE]\n\n");
+});
+await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+const baseUrl = `http://127.0.0.1:${server.address().port}/v1`;
+
+const model = Object.values(DEEPSEEK_MODELS).find((entry) => entry.id === "deepseek-flash");
+const provider = { id: "fixture", name: "Flash fixture", modelId: model.id, baseUrl: model.baseUrl,
+  modelConfig: modelConfigFromPi(model), apiKey: "fixture", authKind: "api_key", supportsReasoning: false,
+  supportedThinkingLevels: ["off"] };
+const fetchHook = join(root, "fixture-fetch.mjs");
+await writeFile(fetchHook, `const fetch = globalThis.fetch; globalThis.fetch = (url, init) => {
+  if (String(url) !== "https://api.deepseek.com/chat/completions") throw new Error("Unexpected fixture endpoint: " + url);
+  return fetch(${JSON.stringify(baseUrl)}, init);
+};`);
+
+const results = [];
+function record(id, detail = "") {
+  results.push({ id, ok: true });
+  console.log(`PASS ${id}${detail ? ` — ${detail}` : ""}`);
+}
+
+const text = (message) => (typeof message.content === "string" ? message.content
+  : (message.content ?? []).map((part) => part?.text ?? "").join("\n"));
+const toolNames = (request) => (request.tools ?? []).map((tool) => tool.function.name);
+const toolResults = (turnRequests) => (turnRequests.at(-1)?.messages ?? [])
+  .filter((message) => message.role === "tool").map(text);
+
+try {
+  await withScenario("E2E-team-p2", async ({ host, workspace }) => {
+    let stderr = "";
+    const turns = new Map();
+    const startSidecar = () => {
+      const sidecar = new AgentSidecar({
+        launch: {
+          command: process.execPath,
+          args: [fileURLToPath(new URL("../packages/agent-runtime/dist/sidecar.js", import.meta.url))],
+          cwd: workspace,
+          env: { ...process.env, NODE_OPTIONS: `--import=${pathToFileURL(fetchHook).href}` },
+        },
+        onStderr: (chunk) => { stderr += chunk; },
+      });
+      sidecar.setHost({ call: host.call.bind(host), onNotification: () => () => {}, onExit: () => () => {} });
+      sidecar.onNotification((method, envelope) => {
+        if (method !== "agent.event") return;
+        const turn = turns.get(envelope.turnId);
+        if (!turn) return;
+        if (envelope.event.type === "error") turn.errors.push(envelope.event.error);
+        if (envelope.event.type === "message_end") turn.writes.push(host.call("session.appendMessage", {
+          sessionId: turn.sessionId, turnId: envelope.turnId, message: envelope.event.message,
+        }));
+        if (envelope.event.type === "agent_end") turn.resolve();
+      });
+      return sidecar;
+    };
+    const sidecar = startSidecar();
+
+    const params = async (sessionId) => {
+      const { session } = await host.call("session.get", { id: sessionId, messageLimit: 1 });
+      const team = await teamContextForLaunch(host, sessionId, session.team);
+      return {
+        sessionId, mode: "agent", provider, thinkingLevel: "off", pluginTools: [],
+        ...(team ? { team } : {}),
+        commandShell: process.platform === "win32"
+          ? { id: "cmd", label: "Command Prompt", dialect: "cmd", available: true, isDefault: true }
+          : { id: "bash", label: "Bash", dialect: "posix", available: true, isDefault: true },
+      };
+    };
+
+    let messageNumber = 0;
+    /**
+     * A plain user turn (what main does for a human prompt), and a delivery
+     * turn (what main's team delivery does for queued work): the claim in
+     * session.beginTurn is the exactly-once gate either way.
+     */
+    const runTurn = async (sessionId, prepare) => {
+      const turn = { sessionId, errors: [], writes: [] };
+      let timer;
+      const ended = new Promise((resolve, reject) => {
+        turn.resolve = resolve;
+        timer = setTimeout(() => reject(new Error(`Turn timed out: ${JSON.stringify(turn.errors)}\n${stderr}`)), 30_000);
+      });
+      const { turnId, prompt } = await prepare();
+      turns.set(turnId, turn);
+      try {
+        const before = requests.length;
+        const accepted = await sidecar.call("agent.prompt", { ...(await params(sessionId)), turnId, ...prompt });
+        assert.equal(accepted.accepted, true);
+        await ended;
+        await Promise.all(turn.writes);
+        assert.deepEqual(turn.errors, [], JSON.stringify(turn.errors));
+        await host.call("session.endTurn", { turnId, status: "completed", createNotification: false });
+        return requests.slice(before);
+      } finally {
+        clearTimeout(timer);
+        turns.delete(turnId);
+      }
+    };
+    const userTurn = (sessionId, content) => runTurn(sessionId, async () => {
+      const { turnId } = await host.call("session.beginTurn", { sessionId });
+      const id = `user-${++messageNumber}`;
+      await host.call("session.appendMessage", { sessionId, turnId,
+        message: { id, role: "user", content, createdAt: new Date().toISOString() } });
+      return { turnId, prompt: { userMessageId: id, content } };
+    });
+    /** The delivery turn: claim the queued batch and run with its origin. */
+    const deliveryTurn = (sessionId, messageId) => runTurn(sessionId, async () => {
+      const claim = await host.call("session.beginTurn", { sessionId, sessionMessageId: messageId });
+      assert.ok(claim.sessionMessage?.content, "the claim returns the frozen batch text");
+      return { turnId: claim.turnId, prompt: {
+        content: claim.sessionMessage.content, sessionMessage: claim.sessionMessage.origin,
+      } };
+    });
+    const bots = async () => (await host.call("team.bot.list", {})).bots;
+    const deliverable = async () => (await host.call("team.work.deliverable", {})).deliveries;
+
+    try {
+      const opened = await host.call("team.open", {});
+      const chief = opened.bots[0];
+      const chiefSessionId = (await host.call("team.conversation.open", { botId: chief.id })).sessionId;
+
+      // The P2 work tools are declared alongside the P1 roster tools.
+      toolCalls.push({ name: "list_work", args: {} });
+      const roster = await userTurn(chiefSessionId, "What work is there?");
+      const declared = toolNames(roster[0]);
+      for (const name of ["delegate_work", "ask_back", "answer_work", "cancel_work", "note_bot", "list_work", "stop_bot"]) {
+        assert.ok(declared.includes(name), `${name} is declared`);
+      }
+      assert.match(toolResults(roster).join("\n"), /"open":\[\]/);
+      record("TEAM-P2-work-tools-declared", `${declared.length} tools`);
+
+      // Delegate plus a riding note: both tool calls run in one Chief turn.
+      toolCalls.push({ name: "create_bot", args: { name: "Reviewer", role: "Reviews diffs" } });
+      toolCalls.push({ name: "delegate_work", args: {
+        to: "Reviewer", title: "Review the parser", brief: "Check the parser change and report findings.",
+      } });
+      toolCalls.push({ name: "note_bot", args: { to: "Reviewer", text: "The build is green." } });
+      const delegation = await userTurn(chiefSessionId, "Create a reviewer and hand it the parser review.");
+      const reviewer = (await bots()).find((bot) => bot.name === "Reviewer");
+      assert.ok(reviewer, `Chief created the bot: ${toolResults(delegation).join(" | ")}`);
+      const delegated = toolResults(delegation).join("\n");
+      assert.match(delegated, /"delegated":"Reviewer"/);
+      assert.match(delegated, /"id":"W[0-9a-f]{12}","state":"queued"/);
+      assert.match(delegated, /"noted":"Reviewer"/);
+      record("TEAM-P2-delegate-and-note-accepted");
+
+      // The deliverable pull is read-only: two pulls see the same one task,
+      // with the silent note riding it.
+      const firstPull = await deliverable();
+      assert.equal(firstPull.length, 1);
+      assert.equal(firstPull[0].sessionId, reviewer.sessionId);
+      assert.equal(firstPull[0].notes, 1);
+      assert.deepEqual(await deliverable(), firstPull);
+      record("TEAM-P2-deliverable-lists-the-task-once", `notes=${firstPull[0].notes}`);
+
+      // The claim is the exactly-once gate: after the turn begins, the pull
+      // finds nothing and a second claim of the same message conflicts.
+      const claimed = await host.call("session.beginTurn", {
+        sessionId: reviewer.sessionId, sessionMessageId: firstPull[0].messageId,
+      });
+      assert.ok(claimed.sessionMessage.content.includes("Check the parser change"), "the task leads the batch");
+      assert.ok(claimed.sessionMessage.content.includes("The build is green."), "the note rides the batch");
+      assert.equal((await deliverable()).length, 0, "a claimed task is no longer deliverable");
+      await assert.rejects(
+        host.call("session.beginTurn", { sessionId: reviewer.sessionId, sessionMessageId: firstPull[0].messageId }),
+        (error) => /CONFLICT/.test(String(error?.message ?? error)),
+        "a second claim of the same delivery conflicts",
+      );
+      record("TEAM-P2-claim-is-exactly-once");
+
+      // The worker cannot delegate back up its own chain.
+      toolCalls.push({ name: "delegate_work", args: {
+        to: "Chief", title: "Return the favour", brief: "Do the review for me.",
+      } });
+      const cycle = await runTurn(reviewer.sessionId, async () => ({ turnId: claimed.turnId, prompt: {
+        content: claimed.sessionMessage.content, sessionMessage: claimed.sessionMessage.origin,
+      } }));
+      assert.match(toolResults(cycle).join("\n"), /TEAM_WORK_CYCLE/);
+      assert.equal((await host.call("team.work.list", {})).work.find((entry) => entry.toBot === "Reviewer").state, "running", "the claimed work is running");
+      record("TEAM-P2-cycle-refused");
+
+      // The worker answers; the result returns to the delegator once.
+      const settled = await host.call("session.collaboration.settle", { turnId: claimed.turnId });
+      assert.ok(settled.callback, "settling produces the delegator's receipt");
+      const pending = await host.call("session.collaboration.pending", {});
+      const receipt = pending.messages.find((message) => message.targetSessionId === chiefSessionId);
+      assert.ok(receipt, "the completion is queued toward the delegator");
+      assert.equal(receipt.kind, "completion");
+      assert.match(receipt.content, /Fixture reply\./);
+      const beforeWake = (await host.call("team.work.list", {})).work;
+      const work = beforeWake.find((entry) => entry.toBot === "Reviewer");
+      assert.equal(work.state, "completed", `the work settled: ${JSON.stringify(work)}`);
+      record("TEAM-P2-completion-returns-to-delegator", work.id);
+
+      // The delegator is woken with the report and reads it out.
+      const chiefWake = await deliveryTurn(chiefSessionId, receipt.id);
+      assert.ok(chiefWake.length > 0, "the delegator's turn ran");
+      record("TEAM-P2-delegator-woken-with-report");
+
+      // stop_bot cancels queued work without waking the worker: delegate a
+      // second task, then stop before any turn claims it.
+      toolCalls.push({ name: "delegate_work", args: {
+        to: "Reviewer", title: "Second review", brief: "A task that will be stopped.",
+      } });
+      await userTurn(chiefSessionId, "Hand Reviewer a second review.");
+      assert.equal((await deliverable()).length, 1);
+      toolCalls.push({ name: "stop_bot", args: { bot: "Reviewer" } });
+      const stop = await userTurn(chiefSessionId, "Stop Reviewer.");
+      const stopped = toolResults(stop).join("\n");
+      assert.match(stopped, /"stopped":"Reviewer"/);
+      assert.equal((await deliverable()).length, 0, "the queued task was cancelled");
+      const afterStop = (await host.call("team.work.list", {})).work;
+      assert.equal(afterStop.find((entry) => entry.title === "Second review").state, "cancelled");
+      const stopPending = await host.call("session.collaboration.pending", {});
+      const stoppedReceipt = stopPending.messages.filter((message) => message.targetSessionId === chiefSessionId);
+      assert.equal(stoppedReceipt.length, 1, "the cancellation reports back exactly once");
+      record("TEAM-P2-stop-cancels-queued-work");
+
+      const everyToolResult = requests.flatMap((request) => request.messages)
+        .filter((message) => message.role === "tool").map(text);
+      assert.equal(everyToolResult.some((result) => /Tool \S+ not found/i.test(result)), false);
+      record("TEAM-P2-no-missing-tool");
+    } finally {
+      await sidecar.dispose();
+    }
+  }, resolveHostBinary(), root, PROTOCOL_VERSION);
+} catch (error) {
+  results.push({ id: "TEAM-P2-harness", ok: false });
+  console.log(`FAIL TEAM-P2 — ${error?.stack || String(error)}`);
+} finally {
+  server.closeAllConnections();
+  await new Promise((resolve) => server.close(resolve));
+  await rm(root, { recursive: true, force: true, maxRetries: 5 });
+}
+
+const failed = results.filter((result) => !result.ok);
+console.log(`\nteam P2 E2E: ${results.length - failed.length}/${results.length} passed`);
+process.exit(failed.length ? 1 : 0);

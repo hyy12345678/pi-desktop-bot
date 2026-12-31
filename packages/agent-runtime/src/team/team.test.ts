@@ -1,4 +1,5 @@
 import type { TeamContext } from "@pi-desktop/shared";
+import { TEAM_TOOL_NAMES } from "@pi-desktop/shared";
 import { getCurrentSystemMessage } from "@earendil-works/pi-ai";
 import { describe, expect, it, vi } from "vitest";
 import { DesktopAgentRuntime } from "../runtime.js";
@@ -75,10 +76,18 @@ describe("team prompt", () => {
 describe("a bot's runtime", () => {
   it("declares the team tools up front and offers no delegation or plan switch", () => {
     const names = toolNames(createRuntime(chief));
-    expect(names).toEqual(expect.arrayContaining(["list_bots", "create_bot", "update_bot", "asktool", "Bash"]));
+    expect(names).toEqual(expect.arrayContaining([...TEAM_TOOL_NAMES, "asktool", "Bash"]));
     for (const absent of ["Task", "TaskSend", "TaskList", "TaskStop", "EnterPlanMode"]) {
       expect(names).not.toContain(absent);
     }
+  });
+
+  it("teaches delegation instead of turning the bot away", () => {
+    const prompt = teamPrompt(chief);
+    expect(prompt).toContain("delegate it with delegate_work");
+    expect(prompt).toContain("the result returns to you here exactly once");
+    expect(prompt).toContain("Do not delegate work back along the chain");
+    expect(prompt).not.toContain("Bots cannot message each other");
   });
 
   it("leaves an ordinary session without team tools or a team section", () => {

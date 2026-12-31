@@ -96,6 +96,13 @@ struct ListWorkArguments {
     scope: Option<String>,
 }
 
+#[derive(Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+struct StopBotArguments {
+    #[serde(default)]
+    bot: Option<String>,
+}
+
 fn arguments<T: DeserializeOwned>(args: Value) -> TeamResult<T> {
     serde_json::from_value(args).map_err(|error| TeamError::invalid(error.to_string()))
 }
@@ -217,7 +224,7 @@ pub fn execute(
             )?;
             Ok(ToolOutcome {
                 result,
-                changed: false,
+                changed: true,
             })
         }
         "ask_back" => {
@@ -225,7 +232,7 @@ pub fn execute(
             let result = work::ask_back(db, session_id, turn_id, &input.work_id, &input.question)?;
             Ok(ToolOutcome {
                 result,
-                changed: false,
+                changed: true,
             })
         }
         "answer_work" => {
@@ -233,7 +240,7 @@ pub fn execute(
             let result = work::answer_work(db, session_id, turn_id, &input.work_id, &input.answer)?;
             Ok(ToolOutcome {
                 result,
-                changed: false,
+                changed: true,
             })
         }
         "cancel_work" => {
@@ -249,7 +256,7 @@ pub fn execute(
             let result = work::note_bot(db, session_id, turn_id, &input.to, &input.text)?;
             Ok(ToolOutcome {
                 result,
-                changed: false,
+                changed: true,
             })
         }
         "list_work" => {
@@ -258,6 +265,14 @@ pub fn execute(
             Ok(ToolOutcome {
                 result,
                 changed: false,
+            })
+        }
+        "stop_bot" => {
+            let input: StopBotArguments = arguments(args)?;
+            let result = work::stop(db, session_id, input.bot.as_deref())?;
+            Ok(ToolOutcome {
+                result,
+                changed: true,
             })
         }
         other => Err(TeamError::not_found(format!("unknown team tool: {other}"))),

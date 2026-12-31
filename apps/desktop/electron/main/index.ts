@@ -89,6 +89,7 @@ import { createPluginServices } from "./services/plugin-services";
 import type { ComposerSuggestionAnswer } from "./services/composer-suggestion";
 import { wirePluginThemeRuntimeServices } from "./plugin-theme-services";
 import { createSessionCollaborationService } from "./services/session-collaboration";
+import { createTeamDeliveryService } from "./services/team-delivery";
 import { createApplicationLifecycle } from "./bootstrap/app-lifecycle";
 import { registerApplicationStartup } from "./bootstrap/startup";
 import { prewarmBuiltinViews } from "./builtin-view-warmup";
@@ -727,6 +728,13 @@ const sessionCollaboration = createSessionCollaborationService({
   log: (message, data) => logger.app("runtime", "warn", message, { data }),
 });
 
+const teamDelivery = createTeamDeliveryService({
+  getHost,
+  deliverTeam: (deliveries) => sessionCollaboration.deliverTeam(deliveries),
+  isQuitting: () => mainState.quitting,
+  log: (message, meta) => logger.app("runtime", "warn", message, { data: meta }),
+});
+
 const onBackgroundWorkDrained = (sessionId: string) => {
   void mainState.agentHostBridge?.requests.reconcile(sessionId);
   void planRuntime.reconcileScheduledRun(sessionId);
@@ -902,6 +910,14 @@ const { startSidecar } = sidecarRuntime;
 const { startHost } = createHostRuntime({
   onArtifactsChanged: pluginServices.announceArtifactsChanged,
   onBackgroundTasksChanged: backgroundContinuations.wake,
+  onTeamChanged: () => void teamDelivery.deliver(),
+  onTeamStop: ({ sessionId, turnId }) => {
+    // The exact turn guard keeps a late stop from interrupting a newer task
+    // in the same reusable conversation.
+    if (mainState.agentHostBridge && activeTurns.get(sessionId) === turnId) {
+      void mainState.agentHostBridge.interruptSessionMessage(sessionId, turnId);
+    }
+  },
   runtimeState,
   dataDir,
   logger,

@@ -1765,3 +1765,161 @@ fn a_version_one_team_upgrades_to_the_work_tables() {
     assert_eq!(work["state"], "failed");
     assert!(work["error"].as_str().unwrap().contains("interrupted"));
 }
+
+#[test]
+fn stop_bot_cancels_queued_work_and_reports_the_running_turn() {
+    let team = team();
+    let chief = team.chief();
+    let reviewer = team.create("Reviewer");
+    let (running_id, _) = team.delegate_to(&chief, &reviewer);
+    let (queued_id, _) = team.delegate_to(&chief, &reviewer);
+    let turn = team.turn_for_work(&running_id);
+
+    // A bot that is neither the target nor a Main Bot cannot stop it.
+    let coder = team.create("Coder");
+    let error = team
+        .tool_on_turn(&coder, None, "stop_bot", json!({ "bot": "Reviewer" }))
+        .unwrap_err();
+    assert_eq!(error.code, "TEAM_FORBIDDEN");
+
+    let stopped = team
+        .tool_on_turn(&chief, None, "stop_bot", json!({ "bot": "Reviewer" }))
+        .unwrap();
+    assert_eq!(stopped["stopped"], "Reviewer");
+    // The running turn is reported for the runtime to interrupt.
+    assert_eq!(stopped["session"], reviewer.session_id.clone().unwrap());
+    assert_eq!(stopped["turn"], turn);
+    // The queued work is cancelled host-side and wakes nobody.
+    let statuses: Vec<String> = team
+        .app
+        .db
+        .conn()
+        .prepare("SELECT status FROM session_collaboration_messages WHERE id IN (?1, ?2)")
+        .unwrap()
+        .query_map(
+            params![
+                queued_id_message(&team, &running_id),
+                queued_id_message(&team, &queued_id)
+            ],
+            |row| row.get(0),
+        )
+        .unwrap()
+        .map(|row| row.unwrap())
+        .collect::<std::collections::BTreeSet<_>>()
+        .into_iter()
+        .collect();
+    assert!(statuses.contains(&"cancelled".to_string()), "{statuses:?}");
+}
+
+fn queued_id_message(team: &Team, work_id: &str) -> String {
+    team.app
+        .db
+        .conn()
+        .query_row(
+            "SELECT collaboration_message_id FROM team_work WHERE id = ?1",
+            params![work_id],
+            |row| row.get(0),
+        )
+        .unwrap()
+}
+
+#[test]
+fn deliverable_lists_tasks_and_enrolls_the_riding_notes() {
+    let team = team();
+    let chief = team.chief();
+    let reviewer = team.create("Reviewer");
+    let coder = team.create("Coder");
+    let (work_id, _) = team.delegate_to(&chief, &reviewer);
+    team.tool_on_turn(
+        &chief,
+        None,
+        "note_bot",
+        json!({
+            "to": "Reviewer", "text": "Green build."
+        }),
+    )
+    .unwrap();
+    // A note toward a bot with no pending task is not a wake-up.
+    team.tool_on_turn(
+        &chief,
+        None,
+        "note_bot",
+        json!({
+            "to": "Coder", "text": "Idle note."
+        }),
+    )
+    .unwrap();
+
+    let deliverable = super::deliverable_work(&team.app.db).unwrap();
+    let deliveries = deliverable["deliveries"].as_array().unwrap();
+    assert_eq!(deliveries.len(), 1, "only the task wakes its target");
+    assert_eq!(
+        deliveries[0]["sessionId"],
+        reviewer.session_id.clone().unwrap()
+    );
+    assert_eq!(deliveries[0]["notes"], 1, "the note rides the task's batch");
+    assert!(deliveries[0]["content"]
+        .as_str()
+        .unwrap()
+        .contains("Check the parser change."));
+    // The riding note now shares the task's admission; the idle note waits.
+    let part = reviewer.session_id.clone().unwrap();
+    let task_message = queued_id_message(&team, &work_id);
+    let (_turn, input, _ceiling) = crate::session_collaboration::begin_delivery(
+        &team.app.db,
+        &part,
+        &task_message,
+        None,
+        None,
+        None,
+    )
+    .unwrap();
+    assert!(
+        input.content.contains("Check the parser change."),
+        "the task leads the turn input"
+    );
+    assert!(
+        input.content.contains("Green build."),
+        "the riding note follows the task into the same turn input"
+    );
+    let bound: Vec<(String, String, String)> = team
+        .app
+        .db
+        .conn()
+        .prepare(
+            "SELECT kind, status, content FROM session_collaboration_messages
+             WHERE id IN (SELECT collaboration_message_id FROM team_work WHERE id = ?1)
+                OR (plugin_id = '@team' AND kind = 'message' AND content LIKE '%Green build%')",
+        )
+        .unwrap()
+        .query_map(params![work_id], |row| {
+            Ok((row.get(0)?, row.get(1)?, row.get(2)?))
+        })
+        .unwrap()
+        .collect::<Result<Vec<_>, _>>()
+        .unwrap();
+    assert_eq!(
+        bound,
+        vec![
+            ("task".into(), "running".into(), input.content.clone()),
+            (
+                "message".into(),
+                "completed".into(),
+                "Note from Chief:\n\nGreen build.".into()
+            ),
+        ],
+        "the task row carries the merged batch text; the note is delivered, not turn-bound"
+    );
+    let idle: String = team
+        .app
+        .db
+        .conn()
+        .query_row(
+            "SELECT status FROM session_collaboration_messages
+             WHERE plugin_id = '@team' AND kind = 'message' AND target_session_id = ?1",
+            params![coder.session_id.clone().unwrap()],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(idle, "queued", "a note without a task never wakes anyone");
+}

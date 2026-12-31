@@ -29,6 +29,7 @@ pub use parts::{
 };
 pub use rights::Actor;
 pub use settings::{SettingsPatch, TeamSettings};
+pub use work::TEAM_PRINCIPAL;
 
 /// The team's kv namespace, shared by the store records the import reads and
 /// the lead bot's id.
@@ -51,6 +52,12 @@ pub fn cancel_work(
 ) -> TeamResult<serde_json::Value> {
     migrations::require_available(db.conn())?;
     work::cancel_work(db, actor, work_id, reason)
+}
+
+/// What main's team delivery wakes: queued team tasks with their riding notes.
+pub fn deliverable_work(db: &Database) -> TeamResult<serde_json::Value> {
+    migrations::require_available(db.conn())?;
+    work::deliverable(db)
 }
 
 use crate::db::Database;

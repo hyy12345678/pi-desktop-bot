@@ -19,7 +19,9 @@ export function teamPrompt(context: TeamContext): string {
     bot.isMain
       ? "You are a Main Bot: create and edit bots with create_bot and update_bot when the user asks."
       : "You are not a Main Bot: you cannot create bots or edit other bots. A Main Bot or the user can.",
-    "Use list_bots to see the team and who is working. Only the user can change a bot's permission preset or Main Bot status, or delete a bot. Bots cannot message each other yet; when a task belongs to another bot, tell the user.",
+    "Use list_bots to see the team and who is working. Only the user can change a bot's permission preset or Main Bot status, or delete a bot.",
+    "## Delegating work",
+    "When a task belongs to another bot, delegate it with delegate_work instead of doing it yourself: the bot is woken with your brief and the result returns to you here exactly once. Say what you delegated, and report the result when it arrives. Track what you hold and delegated with list_work; ask_back asks your delegator a question, answer_work answers a worker, cancel_work cancels work, note_bot sends a note that rides the target's next turn, and stop_bot stops a bot's current turn. Do not delegate work back along the chain that gave it to you.",
   ].join("\n");
 
   const lines = [identity];

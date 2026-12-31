@@ -23,8 +23,11 @@ function load(relative, imports, globals = {}) {
 }
 
 const shared = { ErrorCodes, IPC, IPC_WHITELIST };
+// The linked worktree's node_modules resolve @pi-desktop/* to the primary
+// checkout's build; the branch's own dist is what the changed code needs.
 const collaboration = load("../electron/main/services/session-collaboration.ts", {
   "node:crypto": crypto,
+  "@pi-desktop/shared": await import("../../../packages/shared/dist/index.js"),
   "../agent-host-bridge": {},
   "../plugin-agent-complete": {},
 });

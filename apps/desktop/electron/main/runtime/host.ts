@@ -53,6 +53,10 @@ export type HostRuntimeDependencies = {
   ensureSystemProxyRelay: () => Promise<string>;
   onBackgroundTasksChanged?: () => void;
   onArtifactsChanged?: (payload: { sessionId: string; revision: number }) => void;
+  /** A team tool changed team state; main re-pulls deliverable work. */
+  onTeamChanged?: () => void;
+  /** The host reports the running turn a `stop_bot` must interrupt. */
+  onTeamStop?: (payload: { sessionId: string; turnId: string }) => void;
 };
 
 export function createHostRuntime({
@@ -83,6 +87,8 @@ export function createHostRuntime({
   ensureSystemProxyRelay,
   onBackgroundTasksChanged,
   onArtifactsChanged,
+  onTeamChanged,
+  onTeamStop,
 }: HostRuntimeDependencies): {
   wireHost: (host: HostProcess) => void;
   startHost: () => Promise<void>;
@@ -499,7 +505,12 @@ export function createHostRuntime({
       // request's own answer is still the outcome.
       sendToRenderer(IPC.event.configSyncProgress, params);
     } else if (method === "team.changed") {
+      onTeamChanged?.();
       sendToRenderer(IPC.event.teamChanged, params);
+    } else if (method === "team.stop") {
+      // The host has already cancelled the queued work; only the runtime can
+      // stop the live turn, and its guard matches the reported turn id.
+      onTeamStop?.(params as { sessionId: string; turnId: string });
     }
   });
   h.onExit(({ code, signal, intentional }) => {

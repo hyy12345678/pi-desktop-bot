@@ -174,6 +174,21 @@ async fn execute_tool(
         )
         .map_err(error)?
     };
+    // The stopped bot's running turn is the runtime's to interrupt: tell main
+    // which session (and turn) to stop.
+    if p.tool_name == "stop_bot" {
+        if let (Some(session), turn) = (
+            outcome.result["session"].as_str(),
+            outcome.result["turn"].as_str(),
+        ) {
+            emit_notification(
+                tx,
+                "team.stop",
+                json!({ "sessionId": session, "turnId": turn }),
+            )
+            .await;
+        }
+    }
     if outcome.changed {
         emit_notification(tx, "team.changed", json!({})).await;
     }
@@ -252,6 +267,11 @@ pub(super) async fn handle(
             let p: WorkCancel = parse(params)?;
             team::cancel_work(&st.db, &user, &p.work_id, p.reason.as_deref()).map_err(error)?;
             (json!({ "ok": true }), true)
+        }
+        "team.work.deliverable" => {
+            let NoParams {} = parse(params)?;
+            let deliveries = team::deliverable_work(&st.db).map_err(error)?;
+            (deliveries, false)
         }
         "team.settings.get" => {
             let NoParams {} = parse(params)?;

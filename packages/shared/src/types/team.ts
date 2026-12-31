@@ -42,12 +42,29 @@ export type TeamBot = {
 
 /**
  * Team tools offered in a bot's conversation. host-core resolves the caller.
- * The P2 work tools exist in host-core but join this list only when their
- * delivery wakes the target bot (P2b); a declared tool whose work never
- * starts would be a silent black hole for the model.
+ * The P2 work tools ship with their delivery: main's team delivery wakes the
+ * target bot for a queued task, and a completion receipt returns to the
+ * delegator's conversation (03-features §4).
  */
-export const TEAM_TOOL_NAMES = ["list_bots", "create_bot", "update_bot"] as const;
+export const TEAM_TOOL_NAMES = [
+  "list_bots",
+  "create_bot",
+  "update_bot",
+  "delegate_work",
+  "ask_back",
+  "answer_work",
+  "cancel_work",
+  "note_bot",
+  "list_work",
+  "stop_bot",
+] as const;
 export type TeamToolName = (typeof TEAM_TOOL_NAMES)[number];
+
+/**
+ * The reserved collaboration principal for team traffic (02 §7.1): the
+ * `plugin_id` of every message the team's work layer creates.
+ */
+export const TEAM_PRINCIPAL = "@team";
 
 /**
  * One bot-to-bot work item (docs/design/bot-team/03-features.md §4). Mirrors
@@ -80,6 +97,18 @@ export type TeamWorkState =
   | "completed"
   | "failed"
   | "cancelled";
+
+/**
+ * One queued task main should wake its target bot with, from
+ * `team.work.deliverable`. `notes` counts the silent notes that ride the same
+ * admission (03 §4.1): host merges them into the turn input at claim.
+ */
+export type TeamWorkDelivery = {
+  messageId: string;
+  sessionId: string;
+  content: string;
+  notes: number;
+};
 
 /**
  * Team-wide settings (docs/design/bot-team/03-features.md §2.2). Mirrors
