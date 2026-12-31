@@ -8,6 +8,7 @@ import {
   type PiBotStoreStatus,
   type TeamBot,
   type TeamSettings,
+  type TeamWork,
 } from "@pi-desktop/shared";
 import { invoke } from "../../lib/api";
 
@@ -43,6 +44,19 @@ export const teamApi = {
 
   listDeletedBots: () =>
     invoke<{ bots: TeamBot[] }>(IPC.invoke.teamBotListDeleted).then((res) => res.bots ?? []),
+
+  /** Work items for the conversation cards: one bot's, or the whole team's. */
+  listWork: (botId?: string) =>
+    invoke<{ work: TeamWork[] }>(IPC.invoke.teamWorkList, { botId }).then(
+      (res) => res.work ?? [],
+    ),
+
+  /** The user cancels work the way a delegator does. */
+  cancelWork: (workId: string, reason?: string) =>
+    invoke<{ ok: true }>(IPC.invoke.teamWorkCancel, {
+      workId,
+      ...(reason ? { reason } : {}),
+    }).then((res) => res.ok),
 
   getSettings: () =>
     invoke<{ settings: TeamSettings }>(IPC.invoke.teamSettingsGet).then((res) => res.settings),

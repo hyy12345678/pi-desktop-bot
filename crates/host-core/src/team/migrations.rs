@@ -11,14 +11,16 @@ use rusqlite::{Connection, OptionalExtension};
 
 use super::TeamError;
 
-pub const TEAM_SCHEMA_VERSION: i64 = 1;
+pub const TEAM_SCHEMA_VERSION: i64 = 2;
 const SCHEMA_V1: &str = include_str!("schema.sql");
+const SCHEMA_V2: &str = include_str!("schema_v2.sql");
 
 /// Bring the team tables up to this build's version. A newer team version is
 /// left untouched: the rest of the app keeps working and the team reports
 /// itself unavailable.
 pub fn ensure(conn: &Connection, path: &Path) -> Result<()> {
-    if version(conn)? >= TEAM_SCHEMA_VERSION {
+    let found = version(conn)?;
+    if found >= TEAM_SCHEMA_VERSION {
         return Ok(());
     }
     // Keep a copy of a database that already holds the user's work. A fresh
@@ -35,7 +37,14 @@ pub fn ensure(conn: &Connection, path: &Path) -> Result<()> {
     tx.execute_batch(
         "CREATE TABLE IF NOT EXISTS team_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)",
     )?;
-    tx.execute_batch(SCHEMA_V1).context("create team tables")?;
+    // Each step is idempotent and only sees the tables of its own version, so
+    // a database at version N runs exactly the steps it is missing.
+    if found < 1 {
+        tx.execute_batch(SCHEMA_V1).context("team schema v1")?;
+    }
+    if found < 2 {
+        tx.execute_batch(SCHEMA_V2).context("team schema v2")?;
+    }
     tx.execute(
         "INSERT INTO team_meta (key, value) VALUES ('schema_version', ?1)
          ON CONFLICT(key) DO UPDATE SET value = excluded.value",

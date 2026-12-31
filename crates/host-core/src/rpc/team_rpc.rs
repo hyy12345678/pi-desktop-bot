@@ -28,6 +28,19 @@ struct BotId {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct WorkList {
+    bot_id: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct WorkCancel {
+    work_id: String,
+    reason: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Update {
     bot_id: String,
     patch: BotPatch,
@@ -155,6 +168,7 @@ async fn execute_tool(
             &st.db,
             &st.secrets,
             &p.session_id,
+            p.turn_id.as_deref(),
             &p.tool_name,
             p.args.clone(),
         )
@@ -226,6 +240,18 @@ pub(super) async fn handle(
             let NoParams {} = parse(params)?;
             let bots = team::list_deleted_bots(&st.db).map_err(error)?;
             (json!({ "bots": bots }), false)
+        }
+        "team.work.list" => {
+            let p: WorkList = parse(params)?;
+            let work =
+                team::list_work_for_user(&st.db, p.bot_id.as_deref().filter(|id| !id.is_empty()))
+                    .map_err(error)?;
+            (work, false)
+        }
+        "team.work.cancel" => {
+            let p: WorkCancel = parse(params)?;
+            team::cancel_work(&st.db, &user, &p.work_id, p.reason.as_deref()).map_err(error)?;
+            (json!({ "ok": true }), true)
         }
         "team.settings.get" => {
             let NoParams {} = parse(params)?;

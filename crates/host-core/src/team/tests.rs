@@ -41,7 +41,7 @@ impl Team {
 
     fn tool(&self, bot: &Bot, name: &str, args: Value) -> TeamResult<Value> {
         let session = bot.session_id.as_deref().unwrap();
-        execute(&self.app.db, &self.app.secrets, session, name, args).map(|out| out.result)
+        execute(&self.app.db, &self.app.secrets, session, None, name, args).map(|out| out.result)
     }
 
     fn create(&self, name: &str) -> Bot {
@@ -404,6 +404,7 @@ fn a_bot_works_only_in_projects_the_user_opened() {
         &team.app.db,
         &team.app.secrets,
         &session,
+        None,
         "list_bots",
         json!({}),
     )
@@ -1192,4 +1193,575 @@ fn an_import_binds_the_named_model_when_it_is_still_ready() {
     let bot = team.bot("Coder");
     assert_eq!(bot.model_key().as_deref(), Some(model.as_str()));
     assert_eq!(team.summary(&session).model_id.as_deref(), Some("m1"));
+}
+
+// ---- Bot-to-bot work (03-features §4) -------------------------------------
+
+impl Team {
+    /// Run a team tool with the turn it is executing in, so work parenting
+    /// resolves the way it does in a live delegation chain.
+    fn tool_on_turn(
+        &self,
+        bot: &Bot,
+        turn: Option<&str>,
+        name: &str,
+        args: Value,
+    ) -> TeamResult<Value> {
+        let session = bot.session_id.as_deref().unwrap();
+        super::tools::execute(&self.app.db, &self.app.secrets, session, turn, name, args)
+            .map(|out| out.result)
+    }
+
+    fn delegate_to(&self, chief: &Bot, reviewer: &Bot) -> (String, String) {
+        let result = self
+            .tool_on_turn(chief, None, "delegate_work", json!({
+                "to": reviewer.name, "title": "Review the diff", "brief": "Check the parser change."
+            }))
+            .unwrap();
+        let work = result["work"].clone();
+        (
+            work["id"].as_str().unwrap().to_string(),
+            work["toBot"].as_str().unwrap().to_string(),
+        )
+    }
+
+    /// A live turn on the bot's part, bound to the work's message: the state
+    /// a real delivery produces.
+    fn turn_for_work(&self, work_id: &str) -> String {
+        let message_id: String = self
+            .app
+            .db
+            .conn()
+            .query_row(
+                "SELECT collaboration_message_id FROM team_work WHERE id = ?1",
+                params![work_id],
+                |row| row.get(0),
+            )
+            .unwrap();
+        let target: String = self
+            .app
+            .db
+            .conn()
+            .query_row(
+                "SELECT target_session_id FROM session_collaboration_messages WHERE id = ?1",
+                params![message_id],
+                |row| row.get(0),
+            )
+            .unwrap();
+        let turn = sessions::begin_turn(&self.app.db, &target, None, None).unwrap();
+        self.app
+            .db
+            .conn()
+            .execute(
+                "UPDATE session_collaboration_messages SET status='running', turn_id=?2 WHERE id=?1",
+                params![message_id, turn],
+            )
+            .unwrap();
+        turn
+    }
+
+    fn settle_message(&self, work_id: &str, status: &str, text: &str) {
+        let message_id: String = self
+            .app
+            .db
+            .conn()
+            .query_row(
+                "SELECT collaboration_message_id FROM team_work WHERE id = ?1",
+                params![work_id],
+                |row| row.get(0),
+            )
+            .unwrap();
+        let column = if status == "completed" {
+            "result"
+        } else {
+            "error"
+        };
+        let sql = format!(
+            "UPDATE session_collaboration_messages SET status='{status}', {column}=?2, updated_at=?3 WHERE id=?1"
+        );
+        self.app
+            .db
+            .conn()
+            .execute(&sql, params![message_id, text, 1234])
+            .unwrap();
+    }
+}
+
+#[test]
+fn delegation_creates_work_that_queues_behind_the_targets_turn() {
+    let team = team();
+    let chief = team.chief();
+    let reviewer = team.create("Reviewer");
+    let (work_id, to_bot) = team.delegate_to(&chief, &reviewer);
+
+    assert!(work_id.starts_with('W'));
+    assert_eq!(to_bot, "Reviewer");
+    let listed =
+        super::work::list_work(&team.app.db, reviewer.session_id.as_deref().unwrap(), "").unwrap();
+    assert_eq!(listed["open"].as_array().unwrap().len(), 1);
+    let work = &listed["open"][0];
+    assert_eq!(work["state"], "queued");
+    assert_eq!(work["toBot"], "Reviewer");
+    assert_eq!(work["fromBot"], "Chief");
+    // The delegation is one collaboration message toward the target's part,
+    // under the reserved team principal, and it reports back on completion.
+    let part = open_conversation(&team.app.db, &reviewer.id).unwrap();
+    let (kind, plugin, notify): (String, String, bool) = team
+        .app
+        .db
+        .conn()
+        .query_row(
+            "SELECT kind, plugin_id, notify_on_completion FROM session_collaboration_messages
+             WHERE target_session_id = ?1",
+            params![part],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+        )
+        .unwrap();
+    assert_eq!(
+        (kind.as_str(), plugin.as_str(), notify),
+        ("task", "@team", true)
+    );
+}
+
+#[test]
+fn delegation_is_idempotent_by_request_id() {
+    let team = team();
+    let chief = team.chief();
+    let reviewer = team.create("Reviewer");
+
+    let first = team
+        .tool_on_turn(
+            &chief,
+            None,
+            "delegate_work",
+            json!({
+                "to": "Reviewer", "title": "Review", "brief": "Check it.",
+                "request_id": "req-1",
+            }),
+        )
+        .unwrap();
+    let again = team
+        .tool_on_turn(
+            &chief,
+            None,
+            "delegate_work",
+            json!({
+                "to": "Reviewer", "title": "Review", "brief": "Check it.",
+                "request_id": "req-1",
+            }),
+        )
+        .unwrap();
+    assert_eq!(again["duplicate"], true);
+    assert_eq!(first["work"]["id"], again["work"]["id"]);
+
+    let error = team
+        .tool_on_turn(
+            &chief,
+            None,
+            "delegate_work",
+            json!({
+                "to": "Reviewer", "title": "Review", "brief": "Check something else.",
+                "request_id": "req-1",
+            }),
+        )
+        .unwrap_err();
+    assert_eq!(error.code, "TEAM_CONFLICT");
+}
+
+#[test]
+fn delegation_refuses_self_and_wait_cycles() {
+    let team = team();
+    let chief = team.chief();
+    let reviewer = team.create("Reviewer");
+
+    let error = team
+        .tool_on_turn(
+            &chief,
+            None,
+            "delegate_work",
+            json!({
+                "to": "Chief", "title": "Self", "brief": "Do it yourself."
+            }),
+        )
+        .unwrap_err();
+    assert_eq!(error.code, "TEAM_WORK_CYCLE");
+
+    let (work_id, _) = team.delegate_to(&chief, &reviewer);
+    let reviewer = team.bot("Reviewer");
+    let turn = team.turn_for_work(&work_id);
+    // Working W1, Reviewer delegates back to Chief: the chain would bounce
+    // forever (acceptance #2).
+    let error = team
+        .tool_on_turn(
+            &reviewer,
+            Some(&turn),
+            "delegate_work",
+            json!({
+                "to": "Chief", "title": "Back", "brief": "You do it."
+            }),
+        )
+        .unwrap_err();
+    assert_eq!(error.code, "TEAM_WORK_CYCLE");
+}
+
+#[test]
+fn delegation_enforces_the_open_work_cap() {
+    let team = team();
+    let chief = team.chief();
+    let reviewer = team.create("Reviewer");
+    for index in 0..super::work::MAX_OPEN_WORK_PER_BOT {
+        team.app
+            .db
+            .conn()
+            .execute(
+                "INSERT INTO team_work (id, to_bot_id, title, brief, state, created_at)
+                 VALUES (?1, ?2, 'filler', 'filler', 'queued', ?3)",
+                params![format!("Wfiller{index}"), reviewer.id, index],
+            )
+            .unwrap();
+    }
+    let error = team
+        .tool_on_turn(
+            &chief,
+            None,
+            "delegate_work",
+            json!({
+                "to": "Reviewer", "title": "One more", "brief": "Over the cap."
+            }),
+        )
+        .unwrap_err();
+    assert_eq!(error.code, "TEAM_LIMIT");
+}
+
+#[test]
+fn ask_back_waits_and_the_answer_resumes_the_work() {
+    let team = team();
+    let chief = team.chief();
+    let reviewer = team.create("Reviewer");
+    let (work_id, _) = team.delegate_to(&chief, &reviewer);
+
+    let reviewer = team.bot("Reviewer");
+    let turn = team.turn_for_work(&work_id);
+    let asked = team
+        .tool_on_turn(
+            &reviewer,
+            Some(&turn),
+            "ask_back",
+            json!({
+                "work_id": work_id, "question": "Which file?"
+            }),
+        )
+        .unwrap();
+    let ask_id = asked["asked"].as_str().unwrap().to_string();
+    // The work waits; the question is new work toward the delegator.
+    let waiting =
+        super::work::list_work(&team.app.db, chief.session_id.as_deref().unwrap(), "").unwrap();
+    let find = |id: &str, value: &Value| {
+        value["open"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|work| work["id"] == id)
+            .cloned()
+            .unwrap()
+    };
+    assert_eq!(find(&work_id, &waiting)["state"], "waiting");
+
+    let chief = team.bot("Chief");
+    let answer_turn = team.turn_for_work(&ask_id);
+    team.tool_on_turn(
+        &chief,
+        Some(&answer_turn),
+        "answer_work",
+        json!({
+            "work_id": ask_id, "answer": "src/parser.rs"
+        }),
+    )
+    .unwrap();
+    let resumed =
+        super::work::list_work(&team.app.db, chief.session_id.as_deref().unwrap(), "").unwrap();
+    let work = find(&work_id, &resumed);
+    assert_ne!(work["state"], "waiting", "the work resumed with the answer");
+    // The answer is new work toward the worker, parented on the resumed work.
+    let answered: Option<String> = team
+        .app
+        .db
+        .conn()
+        .query_row(
+            "SELECT id FROM team_work WHERE parent_work_id = ?1 AND to_bot_id = ?2",
+            params![work_id, reviewer.id],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert!(
+        answered.is_some(),
+        "the answer carries the waiting work as parent"
+    );
+}
+
+#[test]
+fn cancelling_work_settles_without_waking_the_worker() {
+    let team = team();
+    let chief = team.chief();
+    let reviewer = team.create("Reviewer");
+    let (work_id, _) = team.delegate_to(&chief, &reviewer);
+
+    // Only the delegator or a Main Bot cancels; the worker cannot.
+    let reviewer = team.bot("Reviewer");
+    let error = team
+        .tool_on_turn(
+            &reviewer,
+            None,
+            "cancel_work",
+            json!({ "work_id": work_id }),
+        )
+        .unwrap_err();
+    assert_eq!(error.code, "TEAM_FORBIDDEN");
+
+    let chief = team.bot("Chief");
+    let cancelled = team
+        .tool_on_turn(
+            &chief,
+            None,
+            "cancel_work",
+            json!({
+                "work_id": work_id, "reason": "Not needed."
+            }),
+        )
+        .unwrap();
+    assert_eq!(cancelled["cancelled"], true);
+    let status: String = team
+        .app
+        .db
+        .conn()
+        .query_row(
+            "SELECT status FROM session_collaboration_messages WHERE id = (
+                SELECT collaboration_message_id FROM team_work WHERE id = ?1)",
+            params![work_id],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(status, "cancelled");
+    let listed =
+        super::work::list_work(&team.app.db, chief.session_id.as_deref().unwrap(), "").unwrap();
+    let settled = listed["settled"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|work| work["id"] == work_id)
+        .cloned()
+        .unwrap();
+    assert_eq!(settled["state"], "cancelled");
+    // Cancelling again is a no-op, not an error.
+    let again = team
+        .tool_on_turn(&chief, None, "cancel_work", json!({ "work_id": work_id }))
+        .unwrap();
+    assert_eq!(again["cancelled"], false);
+}
+
+#[test]
+fn a_parent_reports_only_after_its_children_settle() {
+    let team = team();
+    let chief = team.chief();
+    let reviewer = team.create("Reviewer");
+    let (parent_id, _) = team.delegate_to(&chief, &reviewer);
+
+    let reviewer = team.bot("Reviewer");
+    let turn = team.turn_for_work(&parent_id);
+    let child = team
+        .tool_on_turn(
+            &reviewer,
+            Some(&turn),
+            "delegate_work",
+            json!({
+                "to": "Chief", "title": "Sub", "brief": "Subtask."
+            }),
+        )
+        .map(|_| ())
+        .unwrap_err();
+    // Delegating back to the delegator is the cycle the graph check refuses;
+    // a real child goes to a third bot instead.
+    assert_eq!(child.code, "TEAM_WORK_CYCLE");
+
+    let coder = team.create("Coder");
+    let reviewer = team.bot("Reviewer");
+    let child = team
+        .tool_on_turn(
+            &reviewer,
+            Some(&turn),
+            "delegate_work",
+            json!({
+                "to": "Coder", "title": "Sub", "brief": "Subtask."
+            }),
+        )
+        .unwrap();
+    let child_id = child["work"]["id"].as_str().unwrap().to_string();
+
+    // The parent's own message finished, but the open child holds its result.
+    team.settle_message(&parent_id, "completed", "parent reply");
+    let chief = team.bot("Chief");
+    let listed =
+        super::work::list_work(&team.app.db, chief.session_id.as_deref().unwrap(), "").unwrap();
+    let find = |id: &str, value: &Value| {
+        ["open", "settled"]
+            .iter()
+            .flat_map(|key| value[*key].as_array().unwrap().iter())
+            .find(|work| work["id"] == id)
+            .cloned()
+            .unwrap()
+    };
+    assert_eq!(find(&parent_id, &listed)["state"], "running");
+
+    team.settle_message(&child_id, "completed", "child reply");
+    let listed =
+        super::work::list_work(&team.app.db, chief.session_id.as_deref().unwrap(), "").unwrap();
+    assert_eq!(find(&parent_id, &listed)["state"], "completed");
+    assert_eq!(find(&parent_id, &listed)["result"], "parent reply");
+}
+
+#[test]
+fn list_work_scopes_own_and_team() {
+    let team = team();
+    let chief = team.chief();
+    let reviewer = team.create("Reviewer");
+    let (work_id, _) = team.delegate_to(&chief, &reviewer);
+
+    // An ordinary bot sees only its own work; the team scope needs a Main Bot.
+    let reviewer = team.bot("Reviewer");
+    let own =
+        super::work::list_work(&team.app.db, reviewer.session_id.as_deref().unwrap(), "").unwrap();
+    assert_eq!(own["open"].as_array().unwrap().len(), 1);
+    let error = super::work::list_work(
+        &team.app.db,
+        reviewer.session_id.as_deref().unwrap(),
+        "team",
+    )
+    .unwrap_err();
+    assert_eq!(error.code, "TEAM_FORBIDDEN");
+
+    let chief = team.bot("Chief");
+    let whole =
+        super::work::list_work(&team.app.db, chief.session_id.as_deref().unwrap(), "team").unwrap();
+    assert_eq!(whole["open"].as_array().unwrap().len(), 1);
+    assert_eq!(whole["open"][0]["id"], work_id);
+}
+
+#[test]
+fn a_note_is_a_silent_message_that_never_wakes() {
+    let team = team();
+    let chief = team.chief();
+    let reviewer = team.create("Reviewer");
+
+    let noted = team
+        .tool_on_turn(
+            &chief,
+            None,
+            "note_bot",
+            json!({
+                "to": "Reviewer", "text": "The build is green."
+            }),
+        )
+        .unwrap();
+    assert_eq!(noted["noted"], "Reviewer");
+    let part = open_conversation(&team.app.db, &reviewer.id).unwrap();
+    let (kind, notify): (String, bool) = team
+        .app
+        .db
+        .conn()
+        .query_row(
+            "SELECT kind, notify_on_completion FROM session_collaboration_messages
+             WHERE target_session_id = ?1",
+            params![part],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .unwrap();
+    assert_eq!((kind.as_str(), notify), ("message", false));
+}
+
+#[test]
+fn derived_work_states_follow_the_collaboration_message() {
+    let team = team();
+    let chief = team.chief();
+    let reviewer = team.create("Reviewer");
+    let (work_id, _) = team.delegate_to(&chief, &reviewer);
+
+    let find = |work_id: &str| {
+        let chief = team.bot("Chief");
+        let listed =
+            super::work::list_work(&team.app.db, chief.session_id.as_deref().unwrap(), "").unwrap();
+        ["open", "settled"]
+            .iter()
+            .flat_map(|key| listed[*key].as_array().unwrap().iter())
+            .find(|work| work["id"] == work_id)
+            .cloned()
+            .unwrap()
+    };
+    team.settle_message(&work_id, "completed", "all done");
+    let work = find(&work_id);
+    assert_eq!(work["state"], "completed");
+    assert_eq!(work["result"], "all done");
+
+    let (failed_id, _) = team.delegate_to(&chief, &team.bot("Reviewer"));
+    team.settle_message(&failed_id, "failed", "tool error");
+    let work = find(&failed_id);
+    assert_eq!(work["state"], "failed");
+    assert_eq!(work["error"], "tool error");
+
+    let (interrupted_id, _) = team.delegate_to(&chief, &team.bot("Reviewer"));
+    team.settle_message(
+        &interrupted_id,
+        "interrupted",
+        "Execution interrupted by application restart",
+    );
+    let work = find(&interrupted_id);
+    assert_eq!(work["state"], "failed");
+}
+
+#[test]
+fn a_version_one_team_upgrades_to_the_work_tables() {
+    let mut team = team();
+    let chief = team.chief();
+    let (work_id, _) = {
+        let reviewer = team.create("Reviewer");
+        team.delegate_to(&chief, &reviewer)
+    };
+    // Pretend this database is still at version 1, then reopen: the upgrade
+    // creates the work tables without touching what already exists.
+    team.app
+        .db
+        .conn()
+        .execute(
+            "UPDATE team_meta SET value = '1' WHERE key = 'schema_version'",
+            [],
+        )
+        .unwrap();
+    team.app = AppState::open(team.data.path()).unwrap();
+    let bots = open(&team.app.db).unwrap();
+    assert!(bots.iter().any(|bot| bot.name == "Chief"));
+    assert_eq!(
+        team.app
+            .db
+            .conn()
+            .query_row(
+                "SELECT value FROM team_meta WHERE key = 'schema_version'",
+                [],
+                |row| { row.get::<_, String>(0) }
+            )
+            .unwrap(),
+        "2",
+        "the reopen upgraded the team to version 2"
+    );
+    // The startup fence never replays an unclaimed operation: the queued
+    // delegation is interrupted and settles failed, exactly as a restart
+    // mid-work reports back once instead of running twice (acceptance #1).
+    let listed =
+        super::work::list_work(&team.app.db, chief.session_id.as_deref().unwrap(), "").unwrap();
+    let work = ["open", "settled"]
+        .iter()
+        .flat_map(|key| listed[*key].as_array().unwrap().iter())
+        .find(|work| work["id"] == work_id)
+        .cloned()
+        .unwrap();
+    assert_eq!(work["state"], "failed");
+    assert!(work["error"].as_str().unwrap().contains("interrupted"));
 }

@@ -392,7 +392,8 @@ is **its own conversation surface backed by the ledger**.
 | `team.context.forSession` | P1 | Build `teamContext` for launch |
 | `team.tools.execute` | P1 | Run a team tool for a team session |
 | `team.settings.get / set` | P1 | Team-wide settings (default model, onboarding state) |
-| `team.work.*` | P2 | Create, settle, cancel, list work; delivery requests for Main |
+| `team.work.list` | P2 | Derived work items for the conversation cards: one bot's, or the whole team's when no bot is named |
+| `team.work.cancel` | P2 | The user cancels work the way a delegator does |
 | `team.group.*`, `team.ledger.*` | P3 | Group CRUD, members, ledger append/page, invitations |
 | `team.memory.*` | P4 | Entries, search, review proposals |
 | `team.part.rollover` | P4 | Close and open parts with a handoff note |
