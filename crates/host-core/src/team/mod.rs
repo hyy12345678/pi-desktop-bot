@@ -16,6 +16,7 @@ mod settings;
 #[cfg(test)]
 mod tests;
 mod tools;
+mod work;
 
 pub use bots::{Bot, BotPatch, NewBot};
 pub use context::context_for_session;
@@ -33,6 +34,24 @@ pub use settings::{SettingsPatch, TeamSettings};
 /// the lead bot's id.
 pub(super) const KV_NS: &str = "team";
 pub use tools::{ensure_unchanged, execute, instruction_change, InstructionChange};
+
+/// Work items for the user surface (work cards): one bot's, or the whole
+/// team's when no bot is named.
+pub fn list_work_for_user(db: &Database, bot_id: Option<&str>) -> TeamResult<serde_json::Value> {
+    migrations::require_available(db.conn())?;
+    work::list_for_user(db, bot_id)
+}
+
+/// The user cancels work the same way a delegator does (03 §4.1).
+pub fn cancel_work(
+    db: &Database,
+    actor: &Actor,
+    work_id: &str,
+    reason: Option<&str>,
+) -> TeamResult<serde_json::Value> {
+    migrations::require_available(db.conn())?;
+    work::cancel_work(db, actor, work_id, reason)
+}
 
 use crate::db::Database;
 

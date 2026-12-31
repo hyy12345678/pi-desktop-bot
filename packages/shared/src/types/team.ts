@@ -40,9 +40,46 @@ export type TeamBot = {
   updatedAt: number;
 };
 
-/** Team tools offered in a bot's conversation. host-core resolves the caller. */
+/**
+ * Team tools offered in a bot's conversation. host-core resolves the caller.
+ * The P2 work tools exist in host-core but join this list only when their
+ * delivery wakes the target bot (P2b); a declared tool whose work never
+ * starts would be a silent black hole for the model.
+ */
 export const TEAM_TOOL_NAMES = ["list_bots", "create_bot", "update_bot"] as const;
 export type TeamToolName = (typeof TEAM_TOOL_NAMES)[number];
+
+/**
+ * One bot-to-bot work item (docs/design/bot-team/03-features.md §4). Mirrors
+ * host-core's serde `Work` wire shape; `state` is the derived lifecycle:
+ * queued → running → waiting (ask_back) → completed | failed | cancelled.
+ */
+export type TeamWork = {
+  id: string;
+  parentWorkId?: string;
+  fromBotId?: string;
+  toBotId: string;
+  fromBot?: string;
+  toBot: string;
+  requestId?: string;
+  followUpTo?: string;
+  title: string;
+  brief: string;
+  state: TeamWorkState;
+  result?: string;
+  error?: string;
+  /** Epoch milliseconds, as serialized by host-core. */
+  createdAt: number;
+  settledAt?: number;
+};
+
+export type TeamWorkState =
+  | "queued"
+  | "running"
+  | "waiting"
+  | "completed"
+  | "failed"
+  | "cancelled";
 
 /**
  * Team-wide settings (docs/design/bot-team/03-features.md §2.2). Mirrors

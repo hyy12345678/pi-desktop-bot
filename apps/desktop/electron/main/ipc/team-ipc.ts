@@ -120,6 +120,24 @@ export function registerTeamIpc({ registrar, getHost }: TeamIpcDependencies): vo
     return host.call<{ bots: TeamBot[] }>("team.bot.listDeleted");
   });
 
+  registrar.handle(IPC.invoke.teamWorkList, async (req: { botId?: unknown } | undefined) => {
+    const host = requireHost(getHost);
+    const botId =
+      typeof req?.botId === "string" && req.botId.trim() ? req.botId.trim() : undefined;
+    return host.call("team.work.list", { botId });
+  });
+
+  registrar.handleWithEvent(IPC.invoke.teamWorkCancel, async (event, req: { workId?: unknown; reason?: unknown }) => {
+    registrar.assertMainWindowSender(event);
+    const host = requireHost(getHost);
+    const workId = requireNonEmptyString(req?.workId, "workId");
+    const reason = optionalString(req?.reason);
+    return host.call<{ ok: true }>("team.work.cancel", {
+      workId,
+      ...(reason !== undefined ? { reason } : {}),
+    });
+  });
+
   registrar.handle(IPC.invoke.teamSettingsGet, async () => {
     const host = requireHost(getHost);
     return host.call<{ settings: TeamSettings }>("team.settings.get");

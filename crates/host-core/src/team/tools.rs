@@ -8,6 +8,7 @@ use serde_json::{json, Value};
 use super::bots::{self, Bot, BotPatch, NewBot};
 use super::context::bot_of_session;
 use super::rights::{self, Actor};
+use super::work;
 use super::{migrations, TeamError, TeamResult};
 use crate::db::Database;
 use crate::secrets::SecretStore;
@@ -49,6 +50,52 @@ struct UpdateArguments {
     section: Option<String>,
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct DelegateArguments {
+    to: String,
+    title: String,
+    brief: String,
+    request_id: Option<String>,
+    follow_up_to: Option<String>,
+    notify: Option<bool>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AskBackArguments {
+    work_id: String,
+    question: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AnswerWorkArguments {
+    work_id: String,
+    answer: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CancelWorkArguments {
+    work_id: String,
+    reason: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct NoteBotArguments {
+    to: String,
+    text: String,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+struct ListWorkArguments {
+    #[serde(default)]
+    scope: Option<String>,
+}
+
 fn arguments<T: DeserializeOwned>(args: Value) -> TeamResult<T> {
     serde_json::from_value(args).map_err(|error| TeamError::invalid(error.to_string()))
 }
@@ -82,6 +129,7 @@ pub fn execute(
     db: &Database,
     secrets: &SecretStore,
     session_id: &str,
+    turn_id: Option<&str>,
     tool: &str,
     args: Value,
 ) -> TeamResult<ToolOutcome> {
@@ -152,6 +200,64 @@ pub fn execute(
             Ok(ToolOutcome {
                 result: json!({ "updated": describe(db, &bot, &caller.id)? }),
                 changed: true,
+            })
+        }
+        "delegate_work" => {
+            let input: DelegateArguments = arguments(args)?;
+            let result = work::delegate(
+                db,
+                session_id,
+                turn_id,
+                &input.to,
+                &input.title,
+                &input.brief,
+                input.request_id.as_deref(),
+                input.follow_up_to.as_deref(),
+                input.notify,
+            )?;
+            Ok(ToolOutcome {
+                result,
+                changed: false,
+            })
+        }
+        "ask_back" => {
+            let input: AskBackArguments = arguments(args)?;
+            let result = work::ask_back(db, session_id, turn_id, &input.work_id, &input.question)?;
+            Ok(ToolOutcome {
+                result,
+                changed: false,
+            })
+        }
+        "answer_work" => {
+            let input: AnswerWorkArguments = arguments(args)?;
+            let result = work::answer_work(db, session_id, turn_id, &input.work_id, &input.answer)?;
+            Ok(ToolOutcome {
+                result,
+                changed: false,
+            })
+        }
+        "cancel_work" => {
+            let input: CancelWorkArguments = arguments(args)?;
+            let result = work::cancel_work(db, &actor, &input.work_id, input.reason.as_deref())?;
+            Ok(ToolOutcome {
+                result,
+                changed: true,
+            })
+        }
+        "note_bot" => {
+            let input: NoteBotArguments = arguments(args)?;
+            let result = work::note_bot(db, session_id, turn_id, &input.to, &input.text)?;
+            Ok(ToolOutcome {
+                result,
+                changed: false,
+            })
+        }
+        "list_work" => {
+            let input: ListWorkArguments = arguments(args)?;
+            let result = work::list_work(db, session_id, input.scope.as_deref().unwrap_or(""))?;
+            Ok(ToolOutcome {
+                result,
+                changed: false,
             })
         }
         other => Err(TeamError::not_found(format!("unknown team tool: {other}"))),

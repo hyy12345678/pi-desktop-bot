@@ -56,7 +56,8 @@ work cards; see 05-roadmap.md §P2).
 | --- | --- | --- |
 | P0 | Foundations and decisions | Done |
 | P1 | Global team, bots, Chief, direct chat | Done |
-| P2–P8 | See the roadmap | Not started |
+| P2a | Host work domain (schema v2, tools, RPC, tests) | Done |
+| P2b–P8 | See the roadmap | Not started |
 
 ### P1 slices
 
@@ -72,6 +73,7 @@ work cards; see 05-roadmap.md §P2).
 | P1c-3c | Onboarding card, plugin import card (`team.import.*`) | Done |
 | P1d | Retire the plugin prototype (import landed in P1c-3c) | Done |
 | P1c-4 | Management completion: permanent lead (kv, refused delete/demote), sidebar "+" and row context menu, permanent delete of deleted bots (`team.bot.purge`) | Done |
+| P2a | Host work domain: `team_work` (schema v2), `delegate_work`/`ask_back`/`answer_work`/`cancel_work`/`note_bot`/`list_work`, cycle refusal, derived states, `team.work.list/cancel` RPC | Done |
 
 ## P1 acceptance ([05-roadmap.md](05-roadmap.md) §P1)
 
@@ -109,6 +111,7 @@ work cards; see 05-roadmap.md §P2).
 | 2026-12-30 | — | P1 live checks passed: acceptance #1, #2, #8 Met (recorded without a code PR) |
 | 2026-12-30 | #17 | Team settings import entry: the persistent recovery path after dismissing the onboarding card |
 | 2026-12-30 | #18 | P1c-4 management completion: permanent lead (kv identity, refused delete/demote, editor lock), sidebar "+" and row context menu, permanent delete of deleted bots (`team.bot.purge`) |
+| 2026-12-30 | #19 | P2a host work domain: `team_work` schema v2, six work tools with cycle refusal and derived states, `team.work.list/cancel` RPC; tools undeclared until P2b delivery |
 
 ## Decisions taken during implementation
 
@@ -126,6 +129,10 @@ work cards; see 05-roadmap.md §P2).
 | 2026-12-30 | The uncommitted follow-up work found in the `feat/team-sidebar` worktree was re-landed on current `main` selectively: the Agent-mode lock and the surface exclusions were kept and adapted; its draft team store, sync, sidebar section and IPC (older shapes of what PR #10 landed) were dropped | Re-applying the draft versions would downgrade the reviewed PR #10 versions; only the main-missing behaviour is valuable |
 | 2026-12-30 | P1c-4 records and closes a P1c-2 scope omission: 03 §9 had always put the sidebar's "+" New bot entry in P1, but no P1c slice carried it and it was never marked deferred | Untracked plan items die silently; the ledger note keeps the gap auditable instead of rediscovering it in review |
 | 2026-12-30 | The lead is a kv-recorded identity (`team/leadBotId`), not a name convention and not a schema column | A name can be renamed; a column needs a schema bump P2 would have to carry anyway. Existing profiles adopt their first live Main Bot on the next `team.open`, so no migration runs |
+| 2026-12-30 | `team_work` derives its live state by joining the collaboration message at read time (memoized per tree read); the stored column holds only team-owned transitions (`queued`, `waiting`, `cancelled`) | A settle hook into `session_collaboration` would race the startup fence and the receipt path; deriving cannot leave the two disagreeing, and a restart self-heals by construction |
+| 2026-12-30 | The work tools stay out of `TEAM_TOOL_NAMES` in P2a and join it in P2b together with the waking delivery | A declared tool whose work never starts (nothing wakes the target before P2b) would be a silent black hole for the model; every shipped increment stays honest |
+| 2026-12-30 | `stop_bot` moves from P2a to P2b | Stopping a running turn is a runtime action; host-side only the queued messages could be cancelled, which is half the tool |
+| 2026-12-30 | The parent of a delegation resolves from the turn: the collaboration message admitted for this turn names the work the caller is running | `delegate_work` takes no parent argument, so the tree follows the real execution chain and a model cannot forge a deeper parent |
 | 2026-12-30 | Permanent delete is only reachable from the Deleted list, as an armed second click, and cascades the bot's sessions and transcript files through the same cleanup `sessions::delete_session` uses | The two-step path keeps the reversible step always available; orphaning a purged bot's sessions would leak rows no surface can open |
 
 ## Open questions

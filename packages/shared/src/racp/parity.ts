@@ -294,6 +294,8 @@ export const PENDING_CHANNELS = {
   teamBotDelete: "team/botDelete",
   teamBotRestore: "team/botRestore",
   teamBotPurge: "team/botPurge",
+  teamWorkList: "team/workList",
+  teamWorkCancel: "team/workCancel",
   teamBotListDeleted: "team/botListDeleted",
   teamConversationOpen: "team/conversationOpen",
   teamSettingsGet: "team/settingsGet",
