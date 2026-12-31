@@ -14,7 +14,9 @@ CREATE INDEX IF NOT EXISTS idx_team_bots_creator ON team_bots(created_by_bot_id)
 -- team in practice, so live non-lead bots adopt it; without a recorded lead
 -- the backfill leaves them NULL (no access is granted either way).
 UPDATE team_bots
-   SET created_by_bot_id = (SELECT value FROM team_meta WHERE key = 'leadBotId')
+   SET created_by_bot_id = (SELECT json_extract(value_json, '$')
+                             FROM kv WHERE ns = 'team' AND key = 'leadBotId')
  WHERE created_by_bot_id IS NULL
    AND deleted_at IS NULL
-   AND id <> (SELECT value FROM team_meta WHERE key = 'leadBotId');
+   AND id <> (SELECT json_extract(value_json, '$')
+              FROM kv WHERE ns = 'team' AND key = 'leadBotId');

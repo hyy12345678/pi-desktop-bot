@@ -29,6 +29,7 @@ import { SettingsMenuSelect } from "../../../components/settings/SettingsMenuSel
 import { Badge, Button } from "../../../components/ui";
 import { IconBot, IconPencil, IconPlus, IconRefresh, IconTrash } from "../../../components/icons";
 import { BotEditorSheet, type BotDraft } from "./BotEditorSheet";
+import { botSavePayload } from "./bot-payload";
 import { teamModelChoices, teamModelLabel } from "./team-models";
 
 export function TeamSettingsPage() {
@@ -108,16 +109,7 @@ export function TeamSettingsPage() {
     setSaving(true);
     setSaveError(null);
     try {
-      const payload = {
-        name: draft.name,
-        role: draft.role,
-        ...(draft.color.trim() ? { color: draft.color.trim() } : {}),
-        ...(draft.instructions ? { instructions: draft.instructions } : {}),
-        ...(draft.model ? { model: draft.model } : {}),
-        ...(draft.folder ? { folder: draft.folder } : {}),
-        permissionMode: draft.preset,
-        isMain: draft.isMain,
-      };
+      const payload = botSavePayload(draft);
       if (editor.bot) {
         await teamApi.updateBot(editor.bot.id, payload);
       } else {

@@ -346,7 +346,7 @@ cap, a hop budget, and startup recovery. P2 builds `delegate_work` on it:
 
 A bot's **workspace access set** is its own working folder plus the current
 folders of the bots it created (`team_bots.created_by_bot_id`, team schema
-v3). The rule the design landed on, after weighing the alternatives:
+v3; the v3 backfill read the lead from the wrong table and v4 repairs it). The rule the design landed on, after weighing the alternatives:
 
 - **Creator-based, not "every Main Bot reads everything"**: a sub-team's
   workspaces are visible to its own lead and the user, not to every Main Bot.

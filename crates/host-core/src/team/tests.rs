@@ -1748,7 +1748,7 @@ fn a_version_one_team_upgrades_to_the_work_tables() {
                 |row| { row.get::<_, String>(0) }
             )
             .unwrap(),
-        "3",
+        "4",
         "the reopen upgraded the team to the current schema"
     );
     // The startup fence never replays an unclaimed operation: the queued
@@ -2000,7 +2000,14 @@ fn a_version_two_team_backfills_the_lead_as_creator() {
     let mut team = team();
     let _chief = team.chief();
     team.create("Reviewer");
-    // Pretend this database predates the creator column, then reopen.
+    // Pretend this database predates the creator column: the recording the
+    // create just made is undone, so only the migration's backfill can
+    // restore it.
+    team.app
+        .db
+        .conn()
+        .execute("UPDATE team_bots SET created_by_bot_id = NULL", [])
+        .unwrap();
     team.app
         .db
         .conn()
@@ -2039,6 +2046,58 @@ fn a_version_two_team_backfills_the_lead_as_creator() {
         )
         .unwrap();
     assert_eq!(lead_creator, None, "the lead has no creator");
+}
+
+#[test]
+fn a_version_three_team_is_healed_by_the_repair_step() {
+    let mut team = team();
+    let _chief = team.chief();
+    team.create("Reviewer");
+    // A profile that already ran the broken v3 backfill: the column exists
+    // and the version says 3, but the pre-column bots kept no creator.
+    team.app
+        .db
+        .conn()
+        .execute("UPDATE team_bots SET created_by_bot_id = NULL", [])
+        .unwrap();
+    team.app
+        .db
+        .conn()
+        .execute(
+            "UPDATE team_meta SET value = '3' WHERE key = 'schema_version'",
+            [],
+        )
+        .unwrap();
+    team.app = AppState::open(team.data.path()).unwrap();
+    let bots = open(&team.app.db).unwrap();
+    let chief = bots.iter().find(|bot| bot.name == "Chief").unwrap();
+    let reviewer = bots.iter().find(|bot| bot.name == "Reviewer").unwrap();
+    let creator: Option<String> = team
+        .app
+        .db
+        .conn()
+        .query_row(
+            "SELECT created_by_bot_id FROM team_bots WHERE id = ?1",
+            params![reviewer.id],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(
+        creator.as_deref(),
+        Some(chief.id.as_str()),
+        "the repair step adopts the pre-column bots"
+    );
+    let version: String = team
+        .app
+        .db
+        .conn()
+        .query_row(
+            "SELECT value FROM team_meta WHERE key = 'schema_version'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(version, "4");
 }
 
 #[test]
