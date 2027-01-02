@@ -14,7 +14,7 @@ use crate::db::Database;
 const WORK_SELECT: &str = "SELECT w.id, w.parent_work_id, w.from_bot_id, w.to_bot_id,
     w.collaboration_message_id, w.request_id, w.follow_up_to, w.title, w.brief,
     w.state, w.result, w.error, w.created_at, w.settled_at,
-    fb.name, tb.name
+    fb.name, tb.name, w.work_dir
   FROM team_work w
   LEFT JOIN team_bots fb ON fb.id = w.from_bot_id
   JOIN team_bots tb ON tb.id = w.to_bot_id";
@@ -31,6 +31,10 @@ pub struct Work {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub from_bot: Option<String>,
     pub to_bot: String,
+    /// The per-turn file root the delegator attached (02 §7.3); the worker's
+    /// delivery turn runs there, and `None` means its own folder.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub work_dir: Option<String>,
     /// The collaboration message the work rides; the renderer's work cards
     /// join session messages to work state through it (03 §4.2).
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -70,6 +74,7 @@ pub(super) struct WorkRow {
     settled_at: Option<i64>,
     from_bot: Option<String>,
     to_bot: String,
+    work_dir: Option<String>,
 }
 
 fn work_row(row: &SqlRow<'_>) -> rusqlite::Result<WorkRow> {
@@ -90,6 +95,7 @@ fn work_row(row: &SqlRow<'_>) -> rusqlite::Result<WorkRow> {
         settled_at: row.get(13)?,
         from_bot: row.get(14)?,
         to_bot: row.get(15)?,
+        work_dir: row.get(16)?,
     })
 }
 
@@ -230,6 +236,7 @@ pub(super) fn resolve(db: &Database, rows: Vec<WorkRow>) -> TeamResult<Vec<Work>
             to_bot_id: row.to_bot_id,
             from_bot: row.from_bot,
             to_bot: row.to_bot,
+            work_dir: row.work_dir.clone(),
             message_id: row.collaboration_message_id.clone(),
             request_id: row.request_id,
             follow_up_to: row.follow_up_to,
@@ -304,6 +311,7 @@ pub(super) fn row_as_work(row: WorkRow) -> Work {
         to_bot_id: row.to_bot_id,
         from_bot: row.from_bot,
         to_bot: row.to_bot,
+        work_dir: row.work_dir,
         message_id: row.collaboration_message_id,
         request_id: row.request_id,
         follow_up_to: row.follow_up_to,

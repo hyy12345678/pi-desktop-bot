@@ -348,6 +348,13 @@ export function createSessionLaunchRuntime({
       modelId?: string;
       thinkingLevel?: SessionThinkingLevel;
       /**
+       * Per-turn file root for delegated team work (02 §7.3): the delivery
+       * turn runs here while `projectPath` keeps the session's project
+       * identity (memory, skills, plugins, MCP). Wins over the session's own
+       * isolation; remote workspaces are never overridden.
+       */
+      workspaceRoot?: string;
+      /**
        * `false` for a one-shot request that borrows the session's identity
        * but never runs a turn in it (the voice classifier): it must not
        * re-register the project a running turn of that session resolves
@@ -377,9 +384,14 @@ export function createSessionLaunchRuntime({
     // `projectPath` stays the project identity (memory, skills, plugins, MCP,
     // subagents, group context); only files follow `workspaceRoot`. Remote
     // workspaces are never isolated.
+    const sessionIsolation = await isolatedWorkspaceRoot(sessionId, session);
+    // A delegated team task (02 §7.3) overrides for one turn; the runtime
+    // labels that workspace "delegated" so its guidance says what it is
+    // instead of the git-worktree rules of a session's own isolation.
+    const delegatedRoot = overrides.workspaceRoot?.trim() || "";
     const workspaceRoot = remoteWorkspace
       ? undefined
-      : await isolatedWorkspaceRoot(sessionId, session);
+      : (delegatedRoot || sessionIsolation);
     let projectInstructions = await loadInstructionChain(
       remoteWorkspace ? undefined : (workspaceRoot ?? projectPath),
     );
@@ -713,6 +725,7 @@ export function createSessionLaunchRuntime({
       modelId,
       projectPath,
       workspaceRoot,
+      ...(delegatedRoot ? { workspaceRootKind: "delegated" as const } : {}),
       sidecarParams: {
         sessionId,
         pluginModelContextEnabled: true,

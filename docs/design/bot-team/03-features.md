@@ -163,7 +163,7 @@ The caller is the session's bot, or the user for renderer calls.
 
 | Tool | Behaviour |
 | --- | --- |
-| `delegate_work({ to, title, brief, request_id?, follow_up_to?, notify? })` | Creates work `W…` for another bot. Queues behind the target's current turn. Returns the work id and the collaboration message it rides. The result returns exactly once to the delegator as a completion turn (default). A brief that reads like file work, toward a bot with no working folder, carries a warning in the tool result at call time — the delegator learns before the round trip, not from a blocked report minutes later |
+| `delegate_work({ to, title, brief, request_id?, follow_up_to?, notify?, work_dir? })` | Creates work `W…` for another bot. Queues behind the target's current turn. Returns the work id and the collaboration message it rides. The result returns exactly once to the delegator as a completion turn (default). A brief that reads like file work, toward a bot with no working folder, carries a warning in the tool result at call time — the delegator learns before the round trip, not from a blocked report minutes later. `work_dir` (02 §7.3) pins the worker's turn to a folder: one inside the delegator's access set runs silently, one outside it raises a user approval card (deny answers `TEAM_FORBIDDEN`); the folder must be a project the user has opened |
 | `ask_back({ work_id, question })` | From the worker to its delegator; the work goes to `waiting` until answered |
 | `answer_work({ work_id, answer })` | The delegator answers; the waiting work resumes |
 | `cancel_work({ work_id, reason })` | Delegator or Main Bot; settles as `cancelled`, does not wake the worker if it has not started |

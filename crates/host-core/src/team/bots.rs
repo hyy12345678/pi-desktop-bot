@@ -256,6 +256,37 @@ fn permission_mode(value: &str) -> TeamResult<String> {
 
 /// Only folders the user has already opened as local projects. A free-form
 /// path would let a bot choose what it can read.
+/// A folder the user has already opened, in its canonical spelling: the gate
+/// a bot's working folder and a delegation's per-turn `work_dir` share, so a
+/// bot can never pick a path the user did not open.
+pub fn ensure_project_folder(db: &Database, folder: &str) -> TeamResult<String> {
+    let folder = folder.trim();
+    if folder.starts_with(REMOTE_PROJECT_PREFIX) {
+        project_id(db, folder)?;
+        return Ok(folder.to_string());
+    }
+    let canonical = crate::db::canonical_project_path(folder)
+        .ok_or_else(|| TeamError::invalid(format!("\"{folder}\" is not a usable folder path.")))?;
+    project_id(db, &canonical)?;
+    Ok(canonical)
+}
+
+/// One bot's workspace access set (02 §7.3): its own working folder plus the
+/// current folders of the bots it created. Derived from current state, never
+/// a snapshot — a child's folder change follows, and the old folder leaves.
+pub fn access_set(db: &Database, bot_id: &str) -> TeamResult<Vec<String>> {
+    let mut stmt = db.conn().prepare_cached(
+        "SELECT p.path FROM team_bots b
+         JOIN projects p ON p.id = b.project_id
+         WHERE b.deleted_at IS NULL
+           AND (b.id = ?1 OR b.created_by_bot_id = ?1)",
+    )?;
+    let set = stmt
+        .query_map(params![bot_id], |row| row.get::<_, String>(0))?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(set)
+}
+
 fn project_id(db: &Database, folder: &str) -> TeamResult<Option<i64>> {
     let folder = folder.trim();
     if folder.is_empty() {

@@ -369,10 +369,25 @@ Two flows this enables:
   (already the P1 rule): setting the lead's folder once makes the whole
   sub-team work there. An explicit folder wins; an explicit empty string
   means none; the settings UI's "no folder" choice stays explicit.
-- `delegate_work` gains an optional `work_dir` (P2c, with the work cards):
-  the delegator attaches a folder from its access set and the worker's
-  delivery turn runs there; a folder outside the set raises a user
-  approval card. A bot cannot change its own folder while a turn runs
+- `delegate_work` gains an optional `work_dir` (landed in P2d): the
+  delegator attaches a folder from its access set and the worker's turn
+  runs there; a folder outside the set raises a user approval card
+  (`args_preview` names the folder and the access set; deny answers
+  `TEAM_FORBIDDEN — outside your workspace`). The folder must be a project
+  the user has opened (`ensure_project_folder` canonicalizes and checks
+  `project_id`, so a bot cannot conjure access to an arbitrary path).
+  Implementation facts: the folder rides the `team_work` row (team schema
+  v5, `work_dir` column — not `turn_queue`, which is upstream's table), the
+  delivered task names it (`Working folder for this task: …`), and Main's
+  agent-host bridge asks the host `team.work.forMessage` RPC for the
+  pending message to inject a per-turn `workspaceRoot` into the launch
+  (covering both direct delivery and queue drain, without touching the
+  upstream turn contract; if the host is briefly unavailable the prompt
+  proceeds without the folder and logs). The sidecar passes the root with
+  `workspaceRootKind: "delegated"` so the runtime uses the delegated-
+  workspace guidance instead of the git-worktree rules that apply to a
+  session's own isolation worktree; `projectPath` keeps the session's own
+  project identity. A bot cannot change its own folder while a turn runs
   (its part would roll under it), so a folder-less bot asks the user —
   or, for non-Main bots, a Main Bot — to set one.
 

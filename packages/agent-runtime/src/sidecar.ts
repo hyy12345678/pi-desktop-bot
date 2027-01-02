@@ -175,6 +175,8 @@ type RuntimeParams = {
   remoteWorkspace?: { hostKey: string; path: string };
   /** An isolated session's worktree root, supplied by Electron main (ADR 0329). */
   workspaceRoot?: string;
+  /** What `workspaceRoot` is: the session's own worktree, or a delegated team task's folder. */
+  workspaceRootKind?: "worktree" | "delegated";
   customSystemPrompt?: CustomSystemPrompt;
   projectInstructions?: ProjectInstructions;
   projectMemory?: string;
@@ -300,6 +302,7 @@ async function runtimeFor(
     projectPath: params.projectPath,
     remoteWorkspace: params.remoteWorkspace,
     workspaceRoot: params.workspaceRoot,
+    workspaceRootKind: params.workspaceRootKind,
     commandShell: params.commandShell,
   };
   // Name the first field that disagrees so a cache-invalidating rebuild can be
@@ -380,6 +383,7 @@ async function runtimeFor(
     projectPath: params.projectPath,
     remoteWorkspace: params.remoteWorkspace,
     workspaceRoot: params.workspaceRoot,
+    workspaceRootKind: params.workspaceRootKind,
     customSystemPrompt: params.customSystemPrompt,
     projectInstructions: params.projectInstructions,
     projectMemory: params.projectMemory,

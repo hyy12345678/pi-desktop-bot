@@ -16,6 +16,7 @@ use crate::permissions::{PermissionDecision, PermissionRequestParams};
 use crate::state::AppState;
 use crate::team::{
     self, Actor, BotPatch, DelegationLoop, InstructionChange, NewBot, SettingsPatch, TeamError,
+    WorkDirRequest,
 };
 
 #[derive(Deserialize)]
@@ -32,6 +33,12 @@ struct BotId {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct WorkList {
     bot_id: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct MessageId {
+    message_id: String,
 }
 
 #[derive(Deserialize)]
@@ -221,6 +228,73 @@ async fn confirm_delegation_loop(
     }
 }
 
+/// The workspace-boundary card (02 §7.3): a delegation naming a folder the
+/// delegator's access set does not cover waits for the user's Continue.
+/// Same shape as the other team cards, including Stop withdrawing it.
+async fn confirm_work_dir(
+    state: &Arc<Mutex<AppState>>,
+    tx: &mpsc::UnboundedSender<String>,
+    p: &Tool,
+    request_info: &WorkDirRequest,
+) -> Result<(), JsonRpcError> {
+    let refused = || {
+        error(TeamError::forbidden(format!(
+            "The user did not approve running the work in \"{}\", which is outside \
+             your workspace. Delegate inside your access set: {}.",
+            request_info.work_dir,
+            request_info.access_set.join(", ")
+        )))
+    };
+    let (request, decision, mut stopped) = {
+        let mut st = state.lock().await;
+        let stopped = st
+            .register_tool_cancellation(&p.session_id, &p.tool_call_id, &p.tool_name)
+            .map_err(|code| rpc_err(1008, code.clone(), &code))?;
+        if *stopped.borrow() {
+            st.clear_tool_cancellation(&p.session_id, &p.tool_call_id, &p.tool_name);
+            return Err(refused());
+        }
+        let (request, decision) =
+            st.permissions
+                .create_full_preview_request(PermissionRequestParams {
+                    session_id: &p.session_id,
+                    turn_id: p.turn_id.as_deref(),
+                    tool_call_id: &p.tool_call_id,
+                    tool_name: &p.tool_name,
+                    args_preview: json!({
+                        "to": request_info.to,
+                        "workDir": request_info.work_dir,
+                        "accessSet": request_info.access_set,
+                    }),
+                    reason: "Names a working folder outside the delegator's workspace",
+                    declared_risk: None,
+                    command_shell_id: None,
+                });
+        st.register_pending_permission(
+            &request.request_id,
+            &request.session_id,
+            &request.tool_call_id,
+        );
+        (request, decision, stopped)
+    };
+    emit_notification(tx, "permissions.request", json!(request)).await;
+    let approved = tokio::select! {
+        decision = decision => matches!(
+            decision,
+            Ok(PermissionDecision::AllowOnce | PermissionDecision::AllowSession)
+        ),
+        _ = stopped.changed() => false,
+    };
+    let mut st = state.lock().await;
+    st.cancel_pending_permission(&p.session_id, &p.tool_call_id);
+    st.clear_tool_cancellation(&p.session_id, &p.tool_call_id, &p.tool_name);
+    if approved {
+        Ok(())
+    } else {
+        Err(refused())
+    }
+}
+
 async fn execute_tool(
     state: Arc<Mutex<AppState>>,
     tx: &mpsc::UnboundedSender<String>,
@@ -242,6 +316,15 @@ async fn execute_tool(
     };
     if let Some(paused) = &paused {
         confirm_delegation_loop(&state, tx, &p, paused).await?;
+    }
+    // A work_dir outside the delegator's access set is a workspace-boundary
+    // crossing (02 §7.3): the user approves it or the delegation is refused.
+    let work_dir = {
+        let st = state.lock().await;
+        team::work_dir_request(&st.db, &p.session_id, &p.tool_name, &p.args).map_err(error)?
+    };
+    if let Some(work_dir) = &work_dir {
+        confirm_work_dir(&state, tx, &p, work_dir).await?;
     }
     let outcome = {
         let st = state.lock().await;
@@ -346,6 +429,11 @@ pub(super) async fn handle(
                 team::list_work_for_user(&st.db, p.bot_id.as_deref().filter(|id| !id.is_empty()))
                     .map_err(error)?;
             (work, false)
+        }
+        "team.work.forMessage" => {
+            let p: MessageId = parse(params)?;
+            let work_dir = team::work_dir_for_message(&st.db, &p.message_id).map_err(error)?;
+            (json!({ "workDir": work_dir }), false)
         }
         "team.work.cancel" => {
             let p: WorkCancel = parse(params)?;

@@ -38,8 +38,8 @@ pub use work::TEAM_PRINCIPAL;
 /// the lead bot's id.
 pub(super) const KV_NS: &str = "team";
 pub use tools::{
-    delegation_loop, ensure_unchanged, execute, instruction_change, DelegationLoop,
-    InstructionChange,
+    delegation_loop, ensure_unchanged, execute, instruction_change, work_dir_request,
+    DelegationLoop, InstructionChange, WorkDirRequest,
 };
 
 /// Work items for the user surface (work cards): one bot's, or the whole
@@ -64,6 +64,13 @@ pub fn cancel_work(
 pub fn deliverable_work(db: &Database) -> TeamResult<serde_json::Value> {
     migrations::require_available(db.conn())?;
     work::deliverable(db)
+}
+
+/// The per-turn file root of the work a session message rides (02 §7.3), for
+/// main's prompt injection. `None` on every ordinary message.
+pub fn work_dir_for_message(db: &Database, message_id: &str) -> TeamResult<Option<String>> {
+    migrations::require_available(db.conn())?;
+    work::work_dir_for_message(db, message_id)
 }
 
 use crate::db::Database;
