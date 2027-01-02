@@ -5,7 +5,7 @@ Every pull request that changes the bot team updates this file
 ([fork-workflow.md](fork-workflow.md) §8). The plan itself is in
 [05-roadmap.md](05-roadmap.md).
 
-Last updated: 2026-12-30.
+Last updated: 2027-01-02.
 
 ## Where things stand
 
@@ -47,12 +47,20 @@ with no settings detour; Reviewer and an imported RBot both answered in
 their roles; the import card settled after importing and the plugin-era
 history (including its compaction marker) survived as part 1.
 
-Next: P2c — the work cards in both conversations (03 §4.2), the 3-round
-no-progress pause with Continue / Cancel, `delegate_work`'s `work_dir`
-with the creator-based access set and an approval card for folders outside
-it, and the remaining P2 acceptance checks (parent reports after children
-settle, busy-target queuing, restart-mid-work recovery); see 05-roadmap.md
-§P2.
+P2c landed the work cards in both conversations (work id + live state),
+the 3-identical-rounds pause as a Continue / Cancel card, the folder-less
+delegation warning at call time, parent reports held until children
+settle, and the prompt's delegation hard rules.
+
+P2d landed `delegate_work`'s optional `work_dir` (02 §7.3): the folder
+rides the work row (schema v5), must be a project the user has opened,
+runs silently inside the delegator's access set, and asks the user once
+outside it; the worker's turn runs in that folder through the per-turn
+`workspaceRoot`, with delegated-workspace guidance instead of the
+git-worktree rules.
+
+Next: P3 — group chats (ledger, member parts, routing by reply mode and
+mentions); see 05-roadmap.md §P3.
 
 ## Phases
 
@@ -64,7 +72,8 @@ settle, busy-target queuing, restart-mid-work recovery); see 05-roadmap.md
 | P2b | Delivery and waking (deliverable pull, claim, completion wake, stop) | Done |
 | P2b-2 | Workspace semantics: creator column (v3, lead backfill), folder awareness in the context, hardened delegation guidance | Done |
 | P2c | Work cards in both conversations, no-change pause (Continue / Cancel), folder-less delegation warning, parent reports after children, busy-queue and restart assertions | Done |
-| P2d–P8 | See the roadmap | Not started |
+| P2d | `delegate_work` `work_dir`: team schema v5, access-set approval card, per-turn `workspaceRoot` through delivery and launch (02 §7.3) | Done |
+| P3–P8 | See the roadmap | Not started |
 
 ### P1 slices
 
@@ -84,6 +93,7 @@ settle, busy-target queuing, restart-mid-work recovery); see 05-roadmap.md
 | P2b | Delivery and waking: `TEAM_TOOL_NAMES` opens the ten tools, main's `team-delivery` service pulls `team.work.deliverable` on `team.changed` and dispatches through session collaboration (claim = exactly-once), notes ride the task's admission, `team.stop` interrupts the running turn, the team prompt teaches delegation, `e2e-team-p2` | Done |
 | P2b-2 | Workspace semantics: `team_bots.created_by_bot_id` (schema v3, lead backfill for pre-column bots), the team context carries every bot's working folder, the prompt tells folder-less bots to ask and leads to route file work by folder, `delegate`-first guidance | Done |
 | P2c | Work cards in both conversations (work id + live state joined by the collaboration message id), 3-identical-rounds pause as a Continue / Cancel approval card, folder-less delegation warning at call time, the settle hook holds a parent's report until its children settle, delegation hard rules in the prompt (named delegation is honoured even when the work looks done; blocked outcomes are reported, never silently redone), `e2e-team-p2` covers busy queue, parent tree, restart mid-work and the pause | Done |
+| P2d | `delegate_work`'s optional `work_dir` (02 §7.3): `team_work.work_dir` (schema v5), `ensure_project_folder` (a user-opened project only), in-set folders run silently while out-of-set folders raise an approval card (deny = `TEAM_FORBIDDEN`), Main's bridge injects the per-turn `workspaceRoot` via `team.work.forMessage`, and the runtime distinguishes a delegated folder (`workspaceRootKind: "delegated"`) from a session's own worktree, `e2e-team-p2` covers both folder scenarios | Done |
 
 ## P1 acceptance ([05-roadmap.md](05-roadmap.md) §P1)
 
@@ -159,6 +169,11 @@ settle, busy-target queuing, restart-mid-work recovery); see 05-roadmap.md
 | 2026-12-31 | The bot editor sends every editable field explicitly, including empty strings | host-core's patch contract is "missing = unchanged, empty = clear"; omitting empty fields made "App default", "no working folder" and cleared instructions silently keep the old value — a live check caught it as "save did not take effect" |
 | 2026-12-31 | A bot cannot change its own working folder (kept from P1) and the prompt tells folder-less bots to ask the user — not to self-assign | Changing one's own folder rolls the part the turn runs in; the flow stays in conversation (the bot asks, the user sets once, inheritance covers the sub-team) and a folder-change approval card is a P2c candidate alongside `work_dir` |
 | 2026-12-30 | Permanent delete is only reachable from the Deleted list, as an armed second click, and cascades the bot's sessions and transcript files through the same cleanup `sessions::delete_session` uses | The two-step path keeps the reversible step always available; orphaning a purged bot's sessions would leak rows no surface can open |
+| 2027-01-02 | `work_dir` rides the `team_work` row (schema v5), not `turn_queue` | `turn_queue` is upstream's table and cannot grow a fork column; a per-message lookup (`team.work.forMessage`) recovers the folder for both direct delivery and queue drain without touching the upstream turn contract |
+| 2027-01-02 | A `work_dir` must be a project the user has opened (`ensure_project_folder` canonicalizes and checks `project_id`) | A free-form path would let a bot pick what it can read; the project list is the user's own boundary |
+| 2027-01-02 | The approval card for an out-of-set `work_dir` mirrors `confirm_delegation_loop` (args preview names the folder and the access set; deny answers `TEAM_FORBIDDEN`) | A sub-team boundary crossed silently is not a boundary; one approval keeps the flow conversational instead of failing the tool cold |
+| 2027-01-02 | The runtime learns `workspaceRootKind: "delegated"` beside the root, and `firstMismatch` normalizes the absent kind to the constructor's default | A delegated folder must not carry the git-worktree rules of a session's own isolation (no settle/merge story), and an absent kind must keep matching the default or every isolated session would rebuild its runtime per prompt |
+| 2027-01-02 | Main's bridge tolerates `TEAM_UNAVAILABLE` when it looks up a work's folder: the prompt proceeds without the folder and logs | Plugin delivery must not hard-depend on team state; the folder is an optimization of the turn's cwd, not a precondition of delivering the message |
 
 ## Open questions
 
@@ -192,9 +207,6 @@ settle, busy-target queuing, restart-mid-work recovery); see 05-roadmap.md
 - The pause detects identical rounds of one exact brief toward one bot; a
   loop whose briefs differ each round is caught only by the collaboration
   hop budget.
-- `delegate_work`'s optional `work_dir` (02 §7.3) stays a P2 candidate:
-  the per-turn workspace root it needs crosses host, delivery, dispatch and
-  the runtime launch, which is its own slice.
 - Surfaces that still use the upstream name: [fork-delta.md](fork-delta.md).
 
 ## How to verify
@@ -208,6 +220,7 @@ cargo build -p host-core --locked && pnpm test:e2e:team-p1
 pnpm test:e2e:team-ui
 node --test apps/desktop/test/team-settings-page.test.mjs
 node --test apps/desktop/test/team-details-panel.test.mjs
+node --test apps/desktop/test/agent-host-bridge-work-dir.test.mjs
 ```
 
 `test:e2e:team-ui` runs the real desktop with a fixture model; on the macOS

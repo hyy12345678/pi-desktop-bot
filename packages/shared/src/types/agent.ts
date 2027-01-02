@@ -24,6 +24,13 @@ export type AgentPromptRequest = ComposerInputEvidence & {
   startPlan?: boolean;
   /** Host-owned collaboration delivery; its durable record supplies the input. */
   sessionMessageId?: string;
+  /**
+   * Per-turn file root for delegated team work (02 §7.3): main injects it
+   * from the work item the session message rides, so the delivery turn runs
+   * in the delegator's chosen folder while the session keeps its own project
+   * identity. Absent on every ordinary turn.
+   */
+  workspaceRoot?: string;
   /** Attachments are resolved by Electron main and never trusted by the sidecar. */
   attachments?: AgentPromptAttachment[];
   /**

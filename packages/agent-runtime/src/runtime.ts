@@ -1028,6 +1028,12 @@ export type AgentRuntimeOptions = {
    * and edit bookkeeping use it; `projectPath` stays the project identity.
    */
   workspaceRoot?: string;
+  /**
+   * What `workspaceRoot` is: a session's own worktree (absent, the default)
+   * or a delegated team task's folder (02 §7.3). The prompt guidance follows
+   * the kind, so a delegated turn is not told the git-worktree rules.
+   */
+  workspaceRootKind?: "worktree" | "delegated";
   /** Instructions resolved from the session's workspace. */
   projectInstructions?: ProjectInstructions;
   /** Durable project context loaded from host-owned project memory. */
@@ -1113,6 +1119,7 @@ export type RuntimeMatchConfig = {
   /** Remote tool root. Model requests and runtime state remain on this machine. */
   remoteWorkspace?: { hostKey: string; path: string };
   workspaceRoot?: string;
+  workspaceRootKind?: "worktree" | "delegated";
   commandShell: CommandShellOption;
   subagents?: SubagentDefinition[];
   subagentProviders?: Record<string, RuntimeProviderConfig>;
@@ -1731,6 +1738,13 @@ export function delegateWorktreeNote(settlement: DelegateWorktreeSettlement, res
  * System-prompt rules for an isolated session (ADR 0329): the workspace is a
  * separate git worktree that the user merges from the app.
  */
+export function delegatedWorkspaceGuidance(): string {
+  return [
+    "Delegated workspace: this task names its working folder; your file tools run there for this task, while your project memory and skills stay your own.",
+    "Finish the work in that folder and report back; do not touch other folders unless the task says so.",
+  ].join(" ");
+}
+
 export function isolatedWorkspaceGuidance(): string {
   return [
     "Isolated session: the advertised workspace is a separate git worktree on its own branch; the user's main project checkout is outside it.",
@@ -1883,6 +1897,7 @@ export class DesktopAgentRuntime {
   private remoteWorkspace?: { hostKey: string; path: string };
   /** Set only for an isolated session; see `RuntimeConfig.workspaceRoot`. */
   private workspaceRoot?: string;
+  private workspaceRootKind?: "worktree" | "delegated";
   private commandShell: CommandShellOption;
   /** The chain in the system prompt; later chains arrive as tool-result updates. */
   private projectInstructions?: ProjectInstructions;
@@ -2134,6 +2149,7 @@ export class DesktopAgentRuntime {
     this.projectPath = opts.remoteWorkspace?.path ?? (opts.projectPath?.trim() || undefined);
     // Remote workspaces are never isolated (ADR 0329).
     this.workspaceRoot = opts.remoteWorkspace ? undefined : opts.workspaceRoot?.trim() || undefined;
+    this.workspaceRootKind = this.workspaceRoot ? (opts.workspaceRootKind ?? "worktree") : undefined;
     this.customSystemPrompt = opts.customSystemPrompt;
     this.projectInstructions = opts.projectInstructions;
     this.projectInstructionUpdates.reset(opts.projectInstructions);
@@ -2211,8 +2227,13 @@ Do not invent objections or turn speculative risks into blockers. Stop when the 
             `Visualization directory (absolute paths only, .html fragments only; see the ${GEN_UI_SKILL_ID} skill): \`${this.visualizationsDir}\``,
           ]
         : []),
-      // Isolated session (ADR 0329).
-      ...(this.workspaceRoot ? [isolatedWorkspaceGuidance()] : []),
+      // Isolated session (ADR 0329); a delegated team task names a plain
+      // folder instead (02 §7.3), so its guidance says what it is.
+      ...(this.workspaceRoot
+        ? [this.workspaceRootKind === "delegated"
+            ? delegatedWorkspaceGuidance()
+            : isolatedWorkspaceGuidance()]
+        : []),
     ];
     // A custom SYSTEM.md replaces only the product persona line, never the
     // operational rules in the default parts: tool guidance, delegation
@@ -3145,6 +3166,10 @@ Do not invent objections or turn speculative risks into blockers. Stop when the 
       ["projectPath", (this.projectPath ?? "") === (config.remoteWorkspace?.path ?? config.projectPath?.trim() ?? "")],
       ["remoteWorkspace", safeJson(this.remoteWorkspace ?? null) === safeJson(config.remoteWorkspace ?? null)],
       ["workspaceRoot", (this.workspaceRoot ?? "") === (config.workspaceRoot?.trim() ?? "")],
+      // Both sides normalize the same way the constructor does: a root
+      // without a kind is the default, the session's own worktree.
+      ["workspaceRootKind", (this.workspaceRootKind ?? (this.workspaceRoot ? "worktree" : ""))
+        === (config.workspaceRootKind ?? (config.workspaceRoot?.trim() ? "worktree" : ""))],
       // Editing `~/.agents/subagents/*.md` must reach the next prompt. Definition
       // bodies are part of the `Task` tool's behavior, so unlike skills they
       // are compared in full.

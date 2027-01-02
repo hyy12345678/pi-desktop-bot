@@ -79,6 +79,11 @@ export type TeamWork = {
   fromBot?: string;
   toBot: string;
   /**
+   * The per-turn file root the delegator attached (02 §7.3); the worker's
+   * delivery turn runs there, and an absent value means its own folder.
+   */
+  workDir?: string;
+  /**
    * The collaboration message the work rides. The renderer's work cards join
    * a session message to its work through this id (03 §4.2): a task message
    * by its own id, a completion receipt by its `replyToMessageId`.
@@ -114,6 +119,8 @@ export type TeamWorkDelivery = {
   sessionId: string;
   content: string;
   notes: number;
+  /** The per-turn file root (02 §7.3), or null when the work runs in the worker's own folder. */
+  workDir?: string | null;
 };
 
 /**

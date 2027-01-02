@@ -161,6 +161,28 @@ export function createAgentHostBridge(options: AgentHostBridgeOptions) {
         }
         // Host-core records the ceiling on the durable turn and applies it
         // to each tool decision, including decisions for delegates.
+        // Delegated team work can name a per-turn file root (02 §7.3); the
+        // work item is looked up by the session message the turn rides, so
+        // the queue and a restart lose nothing. An ordinary delivery, or work
+        // without a folder, resolves null and the turn runs as before.
+        let workDir: string | undefined;
+        if (dispatchId) {
+          try {
+            workDir = (await requireHost().call<{ workDir?: string | null }>(
+              "team.work.forMessage",
+              { messageId: dispatchId },
+            )).workDir ?? undefined;
+          } catch (error) {
+            // A team that reports itself unavailable (schema newer than this
+            // build) must not take plugin deliveries down with it; the turn
+            // runs in its own folder, exactly as it did before the lookup.
+            options.log("warn", "work-dir lookup failed; running in the session folder", {
+              sessionId: request.sessionId,
+              messageId: dispatchId,
+              error: String(error),
+            });
+          }
+        }
         const promptRequest = {
           ...composerReferences(request),
           sessionId: request.sessionId,
@@ -175,6 +197,7 @@ export function createAgentHostBridge(options: AgentHostBridgeOptions) {
           ...(request.voiceOrigin ? { voiceOrigin: request.voiceOrigin } : {}),
           ...(request.attachments ? { attachments: request.attachments } : {}),
           ...(request.permissionCeiling ? { permissionMode: request.permissionCeiling } : {}),
+          ...(workDir ? { workspaceRoot: workDir } : {}),
         };
         // The in-process invoke keeps object identity, so the mode run origin
         // reaches the prompt handler without any serializable field.

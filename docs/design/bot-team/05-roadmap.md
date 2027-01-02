@@ -106,7 +106,8 @@ merge conflicts in `session-launch.ts` and `runtime.ts` (one line each).
 **Scope**: `team_work` (team schema version 2); `stop_bot`; `delegate_work`, `ask_back`,
 `answer_work`, `cancel_work`, `note_bot`, `list_work`; delegation trees,
 cycle refusal, no-progress pause; work cards in both conversations; main
-`team-delivery.ts` on top of session collaboration.
+`team-delivery.ts` on top of session collaboration; `delegate_work`'s
+optional `work_dir` with the access-set approval (02 §7.3).
 
 **Acceptance**
 

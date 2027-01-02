@@ -462,7 +462,8 @@ export function registerAgentIpc({
       req.truncateBefore >= 0
         ? Math.floor(req.truncateBefore)
         : undefined;
-    const launch = await resolveAgentRuntimeLaunch(req.sessionId, session, settings);
+    const launch = await resolveAgentRuntimeLaunch(req.sessionId, session, settings,
+      req.workspaceRoot?.trim() ? { workspaceRoot: req.workspaceRoot.trim() } : undefined);
     if (truncateFromMessageId || truncateBefore !== undefined) {
       cancelSessionTools(req.sessionId, "Session turn was replaced");
       subagentContinuations?.cancel(req.sessionId);

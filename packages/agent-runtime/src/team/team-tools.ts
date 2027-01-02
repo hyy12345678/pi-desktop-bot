@@ -81,6 +81,12 @@ const definitions: Record<TeamToolName, Pick<AgentTool, "label" | "description" 
           maxLength: 16_000,
           description: "Self-contained instructions for the working bot, including where its result should go.",
         }),
+        work_dir: Type.Optional(
+          Type.String({
+            description:
+              "A project folder from your access set that the worker's file tools run in for this one task. Omit to let it work in its own folder. A folder outside your access set asks the user.",
+          }),
+        ),
         request_id: Type.Optional(
           Type.String({
             maxLength: 120,

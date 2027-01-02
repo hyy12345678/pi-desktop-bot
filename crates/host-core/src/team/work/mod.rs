@@ -121,18 +121,46 @@ fn open_work_count(db: &Database, bot_id: &str) -> TeamResult<i64> {
     Ok(works.iter().filter(|work| open_state(&work.state)).count() as i64)
 }
 
+/// The per-turn file root of the work a session message rides (02 §7.3):
+/// main asks before starting a delivery turn, so the worker runs in the
+/// delegator's chosen folder. `None` on every non-team message and on work
+/// without a `work_dir`.
+pub fn work_dir_for_message(db: &Database, message_id: &str) -> TeamResult<Option<String>> {
+    Ok(db
+        .conn()
+        .prepare_cached("SELECT work_dir FROM team_work WHERE collaboration_message_id = ?1")?
+        .query_row(params![message_id], |row| row.get(0))
+        .optional()?)
+}
+
 /// `delegate_work` (03 §4.1): create work for another bot.
+/// `delegate_work` arguments as one record (03 §4.1): the optional knobs grew
+/// past clippy's argument budget one at a time, so they travel together now.
+pub struct DelegateWork<'a> {
+    pub to: &'a str,
+    pub title: &'a str,
+    pub brief: &'a str,
+    pub request_id: Option<&'a str>,
+    pub follow_up_to: Option<&'a str>,
+    pub notify: Option<bool>,
+    pub work_dir: Option<&'a str>,
+}
+
 pub fn delegate(
     db: &Database,
     session_id: &str,
     turn_id: Option<&str>,
-    to: &str,
-    title: &str,
-    brief: &str,
-    request_id: Option<&str>,
-    follow_up_to: Option<&str>,
-    notify: Option<bool>,
+    input: DelegateWork<'_>,
 ) -> TeamResult<Value> {
+    let DelegateWork {
+        to,
+        title,
+        brief,
+        request_id,
+        follow_up_to,
+        notify,
+        work_dir,
+    } = input;
     let caller = bot_of_session(db, session_id)?
         .ok_or_else(|| TeamError::forbidden("Team tools work only in a bot's conversation."))?;
     let title = bounded(title, MAX_TITLE_CHARS)?;
@@ -144,6 +172,13 @@ pub fn delegate(
             "Work delegated to yourself would wait on itself. Name another bot.",
         ));
     }
+    // The per-turn folder must be a project the user has opened, and one the
+    // delegator's access set covers (02 §7.3): a free-form path would let a
+    // bot pick what it can read.
+    let work_dir = match work_dir.map(str::trim).filter(|dir| !dir.is_empty()) {
+        Some(dir) => Some(bots::ensure_project_folder(db, dir)?),
+        None => None,
+    };
     // Idempotency: a retry with the same request id returns the same work.
     if let Some(request_id) = request_id {
         let rows = query_rows(
@@ -195,7 +230,15 @@ pub fn delegate(
         }
     }
     let id = new_work_id();
-    let content = format!("# {title}\n\n{brief}\n\n— delegated by {}", caller.name);
+    // The delivered task names its per-turn folder so the worker model sees
+    // it, whatever runtime drives the turn.
+    let content = match &work_dir {
+        Some(dir) => format!(
+            "# {title}\n\n{brief}\n\nWorking folder for this task: {dir} — your file tools run there.\n\n— delegated by {}",
+            caller.name
+        ),
+        None => format!("# {title}\n\n{brief}\n\n— delegated by {}", caller.name),
+    };
     let message_id = send_to_part(
         db,
         session_id,
@@ -208,8 +251,8 @@ pub fn delegate(
     )?;
     db.conn().execute(
         "INSERT INTO team_work (id, parent_work_id, from_bot_id, to_bot_id,
-            collaboration_message_id, request_id, follow_up_to, title, brief, state, created_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 'queued', ?10)",
+            collaboration_message_id, request_id, follow_up_to, title, brief, state, work_dir, created_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 'queued', ?10, ?11)",
         params![
             id,
             parent.as_ref().map(|work| work.id.clone()),
@@ -220,6 +263,7 @@ pub fn delegate(
             follow_up_to,
             title,
             brief,
+            work_dir,
             crate::db::now_ms(),
         ],
     )?;
@@ -640,20 +684,22 @@ pub fn stop(db: &Database, session_id: &str, to: Option<&str>) -> TeamResult<Val
 /// along in the same admission batch. A note alone never wakes anyone
 /// (03 §4.1); it waits for the next task toward that bot.
 pub fn deliverable(db: &Database) -> TeamResult<Value> {
-    let tasks: Vec<(String, String, String)> = db
+    let tasks: Vec<(String, String, String, Option<String>)> = db
         .conn()
         .prepare_cached(
-            "SELECT id, target_session_id, content FROM session_collaboration_messages
-             WHERE plugin_id = ?1 AND status = 'queued' AND kind = 'task'
-             ORDER BY created_at",
+            "SELECT m.id, m.target_session_id, m.content, w.work_dir
+             FROM session_collaboration_messages m
+             LEFT JOIN team_work w ON w.collaboration_message_id = m.id
+             WHERE m.plugin_id = ?1 AND m.status = 'queued' AND m.kind = 'task'
+             ORDER BY m.created_at",
         )?
         .query_map(params![TEAM_PRINCIPAL], |row| {
-            Ok((row.get(0)?, row.get(1)?, row.get(2)?))
+            Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;
     let mut deliveries = Vec::with_capacity(tasks.len());
     let mut seen_targets = std::collections::HashSet::new();
-    for (task_id, target_session, content) in tasks {
+    for (task_id, target_session, content, work_dir) in tasks {
         // Notes ride the first queued task toward their part; a later task
         // toward the same part delivers without them. The claim in
         // begin_delivery freezes the actual membership.
@@ -673,6 +719,9 @@ pub fn deliverable(db: &Database) -> TeamResult<Value> {
             "sessionId": target_session,
             "content": content,
             "notes": notes,
+            // The per-turn file root the delegator attached (02 §7.3);
+            // the delivery turn runs there instead of the worker's folder.
+            "workDir": work_dir,
         }));
     }
     Ok(json!({ "deliveries": deliveries }))

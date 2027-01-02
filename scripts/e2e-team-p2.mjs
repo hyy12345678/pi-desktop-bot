@@ -20,7 +20,7 @@ register(new URL("../apps/desktop/test/helpers/ts-import-hooks.mjs", import.meta
 const { teamContextForLaunch } = await import("../apps/desktop/electron/main/team/team-launch.ts");
 
 import assert from "node:assert/strict";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { realpathSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
@@ -109,7 +109,7 @@ try {
     };
     const sidecar = startSidecar();
 
-    const params = async (sessionId) => {
+    const params = async (sessionId, extra = {}) => {
       const { session } = await host.call("session.get", { id: sessionId, messageLimit: 1 });
       const team = await teamContextForLaunch(host, sessionId, session.team);
       return {
@@ -118,6 +118,7 @@ try {
         commandShell: process.platform === "win32"
           ? { id: "cmd", label: "Command Prompt", dialect: "cmd", available: true, isDefault: true }
           : { id: "bash", label: "Bash", dialect: "posix", available: true, isDefault: true },
+        ...extra,
       };
     };
 
@@ -127,7 +128,7 @@ try {
      * turn (what main's team delivery does for queued work): the claim in
      * session.beginTurn is the exactly-once gate either way.
      */
-    const runTurn = async (sessionId, prepare) => {
+    const runTurn = async (sessionId, prepare, extraParams = {}) => {
       const turn = { sessionId, errors: [], writes: [] };
       let timer;
       const ended = new Promise((resolve, reject) => {
@@ -138,7 +139,7 @@ try {
       turns.set(turnId, turn);
       try {
         const before = requests.length;
-        const accepted = await sidecar.call("agent.prompt", { ...(await params(sessionId)), turnId, ...prompt });
+        const accepted = await sidecar.call("agent.prompt", { ...(await params(sessionId, extraParams)), turnId, ...prompt });
         assert.equal(accepted.accepted, true);
         await ended;
         await Promise.all(turn.writes);
@@ -470,6 +471,63 @@ try {
       assert.match(toolResults(await continued).join("\n"), /"delegated":"Tailor"/);
       assert.equal((await deliverable()).length, 1, "the continued round queues its task");
       record("TEAM-P2-no-change-pause");
+
+      // A work_dir from the delegator's access set (02 §7.3): the folder
+      // rides the work row, the delivered task and the pull, and the
+      // worker's turn runs there with the delegated-workspace guidance —
+      // not the git-worktree rules of a session's own isolation.
+      toolCalls.push({ name: "delegate_work", args: {
+        to: "Tailor", title: "Read in the workspace", brief: "Summarize the parser.", work_dir: workspaceFolder,
+      } });
+      await userTurn(chiefSessionId, "Hand Tailor a folder task.");
+      const folderTask = (await deliverable()).find(
+        (entry) => entry.sessionId === tailor.sessionId && entry.workDir,
+      );
+      assert.ok(folderTask, "the folder task is queued");
+      assert.equal(folderTask.workDir, workspaceFolder, "the pull carries the per-turn folder");
+      const folderClaim = await host.call("session.beginTurn", {
+        sessionId: tailor.sessionId, sessionMessageId: folderTask.messageId,
+      });
+      assert.ok(
+        folderClaim.sessionMessage.content.includes(`Working folder for this task: ${workspaceFolder}`),
+        "the delivered task names its folder",
+      );
+      const folderRequests = await runTurn(tailor.sessionId, async () => ({ turnId: folderClaim.turnId, prompt: {
+        content: folderClaim.sessionMessage.content, sessionMessage: folderClaim.sessionMessage.origin,
+      } }), { workspaceRoot: folderTask.workDir, workspaceRootKind: "delegated" });
+      assert.match(systemText(folderRequests[0]), /Delegated workspace/, "the worker is told what its workspace is");
+      assert.doesNotMatch(systemText(folderRequests[0]), /Isolated session/, "not the worktree rules");
+      await host.call("session.collaboration.settle", { turnId: folderClaim.turnId });
+      record("TEAM-P2-work-dir-turn-runs-in-the-delegators-folder", workspaceFolder);
+
+      // A folder outside the access set is the user's call (02 §7.3): the
+      // card names the folder and the set; Cancel refuses, Continue runs.
+      await mkdir(join(root, "away"));
+      const awayFolder = realpathSync(join(root, "away"));
+      await host.call("projects.create", { path: join(root, "away") });
+      toolCalls.push({ name: "delegate_work", args: {
+        to: "Tailor", title: "Read away", brief: "Summarize the other project.", work_dir: awayFolder,
+      } });
+      const refused = userTurn(chiefSessionId, "Hand Tailor a task in the other project.");
+      let folderCard = await nextCard();
+      assert.equal(folderCard.toolName, "delegate_work");
+      assert.equal(folderCard.argsPreview.workDir, awayFolder);
+      assert.ok(Array.isArray(folderCard.argsPreview.accessSet) && folderCard.argsPreview.accessSet.length > 0,
+        "the card shows what the access set does cover");
+      await host.call("permissions.resolve", { requestId: folderCard.requestId, decision: "deny" });
+      assert.match(toolResults(await refused).join("\n"), /outside your workspace/);
+      assert.equal((await deliverable()).some((entry) => entry.workDir === awayFolder), false, "nothing queued in the refused folder");
+
+      toolCalls.push({ name: "delegate_work", args: {
+        to: "Tailor", title: "Read away", brief: "Summarize the other project.", work_dir: awayFolder,
+      } });
+      const allowed = userTurn(chiefSessionId, "Hand Tailor a task in the other project.");
+      folderCard = await nextCard();
+      await host.call("permissions.resolve", { requestId: folderCard.requestId, decision: "allow-once" });
+      const allowedResult = toolResults(await allowed).join("\n");
+      assert.match(allowedResult, /"delegated":"Tailor"/);
+      assert.match(allowedResult, new RegExp(`"workDir":"${awayFolder.replaceAll("/", "\\/")}"`));
+      record("TEAM-P2-work-dir-outside-needs-the-user");
 
       const everyToolResult = requests.flatMap((request) => request.messages)
         .filter((message) => message.role === "tool").map(text);

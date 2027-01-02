@@ -59,6 +59,7 @@ struct DelegateArguments {
     request_id: Option<String>,
     follow_up_to: Option<String>,
     notify: Option<bool>,
+    work_dir: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -215,12 +216,15 @@ pub fn execute(
                 db,
                 session_id,
                 turn_id,
-                &input.to,
-                &input.title,
-                &input.brief,
-                input.request_id.as_deref(),
-                input.follow_up_to.as_deref(),
-                input.notify,
+                work::DelegateWork {
+                    to: &input.to,
+                    title: &input.title,
+                    brief: &input.brief,
+                    request_id: input.request_id.as_deref(),
+                    follow_up_to: input.follow_up_to.as_deref(),
+                    notify: input.notify,
+                    work_dir: input.work_dir.as_deref(),
+                },
             )?;
             Ok(ToolOutcome {
                 result,
@@ -372,6 +376,53 @@ pub fn delegation_loop(
         brief: brief.to_string(),
         rounds,
         repeat,
+    }))
+}
+
+/// The approval host-core raises when a delegation names a working folder
+/// outside the delegator's access set (02 §7.3): crossing a sub-team's
+/// workspace boundary is the user's call, not the model's.
+pub struct WorkDirRequest {
+    pub to: String,
+    pub work_dir: String,
+    /// The delegator's current access set, shown on the card.
+    pub access_set: Vec<String>,
+}
+
+/// `Some` when this delegate_work's `work_dir` is a folder the delegator's
+/// access set does not cover. A folder inside the set delegates silently.
+pub fn work_dir_request(
+    db: &Database,
+    session_id: &str,
+    tool: &str,
+    args: &Value,
+) -> TeamResult<Option<WorkDirRequest>> {
+    if tool != "delegate_work" {
+        return Ok(None);
+    }
+    migrations::require_available(db.conn())?;
+    let caller = bot_of_session(db, session_id)?
+        .ok_or_else(|| TeamError::forbidden("Team tools work only in a bot's conversation."))?;
+    let input: DelegateArguments = arguments(args.clone())?;
+    let Some(raw) = input
+        .work_dir
+        .as_deref()
+        .map(str::trim)
+        .filter(|dir| !dir.is_empty())
+    else {
+        return Ok(None);
+    };
+    // The same gate the delegation itself runs, so the card never shows for
+    // a folder the user has not opened: that refusal needs no approval.
+    let work_dir = bots::ensure_project_folder(db, raw)?;
+    let access_set = bots::access_set(db, &caller.id)?;
+    if access_set.contains(&work_dir) {
+        return Ok(None);
+    }
+    Ok(Some(WorkDirRequest {
+        to: input.to,
+        work_dir,
+        access_set,
     }))
 }
 

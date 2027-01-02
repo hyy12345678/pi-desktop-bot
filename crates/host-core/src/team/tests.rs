@@ -1867,7 +1867,7 @@ fn a_version_one_team_upgrades_to_the_work_tables() {
                 |row| { row.get::<_, String>(0) }
             )
             .unwrap(),
-        "4",
+        "5",
         "the reopen upgraded the team to the current schema"
     );
     // The startup fence never replays an unclaimed operation: the queued
@@ -2216,7 +2216,197 @@ fn a_version_three_team_is_healed_by_the_repair_step() {
             |row| row.get(0),
         )
         .unwrap();
-    assert_eq!(version, "4");
+    assert_eq!(version, "5");
+}
+
+#[test]
+fn a_version_four_team_gains_the_work_dir_column() {
+    let mut team = team();
+    let chief = team.chief();
+    let _ = chief;
+    team.create("Reviewer");
+    // A profile at v4 has no work_dir column; the reopen runs the v5 step.
+    team.app
+        .db
+        .conn()
+        .execute(
+            "UPDATE team_meta SET value = '4' WHERE key = 'schema_version'",
+            [],
+        )
+        .unwrap();
+    team.app = AppState::open(team.data.path()).unwrap();
+    let version: String = team
+        .app
+        .db
+        .conn()
+        .query_row(
+            "SELECT value FROM team_meta WHERE key = 'schema_version'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(version, "5");
+    let has_column: bool = team
+        .app
+        .db
+        .conn()
+        .query_row(
+            "SELECT EXISTS (SELECT 1 FROM pragma_table_info('team_work') WHERE name = 'work_dir')",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert!(has_column, "the v5 step added the column");
+}
+
+#[test]
+fn delegation_with_a_work_dir_rides_the_message_and_the_delivery() {
+    let team = team();
+    let chief = team.chief();
+    // The lead works in a folder the user opened; the per-task folder must be
+    // one of the user's projects too.
+    let folder = team.folder("workspace");
+    update_bot(
+        &team.app.db,
+        &team.app.secrets,
+        &Actor::User,
+        &chief.id,
+        BotPatch {
+            folder: Some(folder.clone()),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let chief = team.bot("Chief");
+    let reviewer = team.create("Reviewer");
+
+    let result = team
+        .tool_on_turn(
+            &chief,
+            None,
+            "delegate_work",
+            json!({
+                "to": "Reviewer", "title": "Read there", "brief": "Summarize the parser.",
+                "work_dir": folder,
+            }),
+        )
+        .unwrap();
+    let work = &result["work"];
+    assert_eq!(work["workDir"].as_str(), Some(folder.as_str()));
+
+    // The delivered task names the folder, so the worker model sees it.
+    let part = open_conversation(&team.app.db, &team.bot("Reviewer").id).unwrap();
+    let content: String = team
+        .app
+        .db
+        .conn()
+        .query_row(
+            "SELECT content FROM session_collaboration_messages WHERE target_session_id = ?1",
+            params![part],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert!(content.contains(&format!("Working folder for this task: {folder}")));
+
+    // The deliverable and the per-message lookup both carry it, which is how
+    // main injects the turn's workspace (02 §7.3).
+    let deliveries = super::work::deliverable(&team.app.db).unwrap();
+    assert_eq!(
+        deliveries["deliveries"][0]["workDir"].as_str(),
+        Some(folder.as_str())
+    );
+    let message_id: String = team
+        .app
+        .db
+        .conn()
+        .query_row(
+            "SELECT collaboration_message_id FROM team_work WHERE id = ?1",
+            params![work["id"].as_str().unwrap()],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(
+        super::work::work_dir_for_message(&team.app.db, &message_id)
+            .unwrap()
+            .as_deref(),
+        Some(folder.as_str())
+    );
+    let _ = reviewer;
+}
+
+#[test]
+fn a_work_dir_outside_the_access_set_needs_the_user() {
+    let team = team();
+    let chief = team.chief();
+    let reviewer = team.create("Reviewer");
+    // Two opened projects: the lead works in one, not the other.
+    let home = team.folder("home");
+    let away = team.folder("away");
+    update_bot(
+        &team.app.db,
+        &team.app.secrets,
+        &Actor::User,
+        &chief.id,
+        BotPatch {
+            folder: Some(home.clone()),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let chief = team.bot("Chief");
+
+    let args =
+        json!({ "to": "Reviewer", "title": "Read", "brief": "Summarize.", "work_dir": away });
+    // Inside the access set (the lead's own folder) delegates silently.
+    let inside =
+        json!({ "to": "Reviewer", "title": "Read", "brief": "Summarize.", "work_dir": home });
+    assert!(
+        super::tools::work_dir_request(
+            &team.app.db,
+            chief.session_id.as_deref().unwrap(),
+            "delegate_work",
+            &inside,
+        )
+        .unwrap()
+        .is_none(),
+        "the lead's own folder needs no card"
+    );
+    // Outside it, the card carries the folder and what the set does cover.
+    let request = super::tools::work_dir_request(
+        &team.app.db,
+        chief.session_id.as_deref().unwrap(),
+        "delegate_work",
+        &args,
+    )
+    .unwrap()
+    .expect("an out-of-set folder raises the card");
+    assert_eq!(request.work_dir, away);
+    assert!(request.access_set.contains(&home), "the card shows the set");
+    // The delegation itself stores what the card approved.
+    let result = team
+        .tool_on_turn(&chief, None, "delegate_work", args.clone())
+        .unwrap();
+    assert_eq!(result["work"]["workDir"].as_str(), Some(away.as_str()));
+    let _ = reviewer;
+}
+
+#[test]
+fn a_work_dir_the_user_never_opened_is_refused() {
+    let team = team();
+    let chief = team.chief();
+    team.create("Reviewer");
+    let error = team
+        .tool_on_turn(
+            &chief,
+            None,
+            "delegate_work",
+            json!({
+                "to": "Reviewer", "title": "Read", "brief": "Summarize.",
+                "work_dir": "/not/a/project",
+            }),
+        )
+        .unwrap_err();
+    assert_eq!(error.code, "TEAM_INVALID_ARGUMENT");
 }
 
 #[test]
